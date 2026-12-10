@@ -1,0 +1,33 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Export Android APK
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ultima-Corsa-Android
+          path: build/Ultima-Corsa.apk
+          if-no-files-found: error
+          retention-days: 30
