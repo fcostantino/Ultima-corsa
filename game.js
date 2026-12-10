@@ -3,6 +3,7 @@
   const ctx = canvas.getContext('2d');
   const hint = document.getElementById('interactHint');
   const toast = document.getElementById('toast');
+  const controlsHint = document.getElementById('controlsHint');
   const backdrop = document.getElementById('dialogBackdrop');
   const keys = new Set();
   const state = { x: .48, y: .55, trust: 0, mission: 0, seconds: 240, active: false, dialogue: false, memory: 0, delivered: [], sound: false };
@@ -57,5 +58,9 @@
   function reset(){state.x=.48;state.y=.55;state.trust=0;state.mission=0;state.seconds=240;state.active=false;state.dialogue=false;state.memory=0;state.delivered=[];document.getElementById('actionButton').disabled=false;document.getElementById('actionButton').innerHTML='<span>ACCETTA IL PACCO</span><b>↗</b>';document.getElementById('trustFill').style.width='50%';document.getElementById('trustLabel').textContent='NEUTRA';document.getElementById('timer').textContent='04:00';setMission();announce('Giro ricominciato.')}
   function tick(ts){if(state.active&&!state.dialogue&&state.mission<stops.length){if(!lastTime)lastTime=ts;const delta=Math.min((ts-lastTime)/1000,.1);const speed=.19*delta;let dx=0,dy=0;if(keys.has('arrowleft')||keys.has('a'))dx-=1;if(keys.has('arrowright')||keys.has('d'))dx+=1;if(keys.has('arrowup')||keys.has('w'))dy-=1;if(keys.has('arrowdown')||keys.has('s'))dy+=1;if(dx||dy){const m=Math.hypot(dx,dy);state.x=Math.max(.025,Math.min(.975,state.x+dx/m*speed));state.y=Math.max(.035,Math.min(.965,state.y+dy/m*speed));const p=stops[state.mission];document.getElementById('distance').textContent=`${Math.round(Math.hypot((state.x-p.x)*canvas.clientWidth,(state.y-p.y)*canvas.clientHeight)*2.1)} m`;draw()}}else lastTime=ts;requestAnimationFrame(tick)}
   window.addEventListener('resize',resize);window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();keys.add(key);if(key==='e')openDialogue();if(key==='escape'&&!backdrop.hidden){backdrop.hidden=true;state.dialogue=false;draw()}});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));document.getElementById('actionButton').addEventListener('click',startOrNext);document.getElementById('resetButton').addEventListener('click',reset);document.getElementById('dialogClose').addEventListener('click',()=>{backdrop.hidden=true;state.dialogue=false;draw()});backdrop.addEventListener('click',e=>{if(e.target===backdrop){backdrop.hidden=true;state.dialogue=false;draw()}});document.getElementById('soundToggle').addEventListener('click',e=>{state.sound=!state.sound;document.getElementById('soundState').textContent=state.sound?'ON':'OFF';e.currentTarget.setAttribute('aria-pressed',String(state.sound))});
+  const isTouch = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  if(isTouch) controlsHint.textContent='Usa il pad sullo schermo per muoverti. Tocca E quando sei vicino a una persona.';
+  document.querySelectorAll('.pad-button').forEach(button=>{const direction=button.dataset.dir;const release=()=>keys.delete(direction);button.addEventListener('pointerdown',event=>{event.preventDefault();button.setPointerCapture(event.pointerId);keys.add(direction)});['pointerup','pointercancel','lostpointercapture'].forEach(type=>button.addEventListener(type,release))});
+  document.getElementById('touchInteract').addEventListener('click',openDialogue);
   resize();setMission();requestAnimationFrame(tick);
 })();

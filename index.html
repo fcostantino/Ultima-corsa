@@ -20,13 +20,22 @@
 
     <section class="intro">
       <div><p class="eyebrow">UNA STORIA DI CONSEGNE E CONSEGUENZE</p><h1>Il quartiere<br><em>si ricorda di te.</em></h1></div>
-      <p class="intro-copy">Una corsa, tre consegne, persone che non dimenticano.<br>Muoviti con <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o le frecce. Premi <kbd>E</kbd> per interagire.</p>
+      <p class="intro-copy" id="controlsHint">Una corsa, tre consegne, persone che non dimenticano.<br>Muoviti con <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o le frecce. Premi <kbd>E</kbd> per interagire.</p>
     </section>
 
     <section class="game-layout" aria-label="Demo giocabile">
       <div class="playfield-wrap">
         <div class="playfield-head"><span><span class="live-dot"></span> MILANO, 20:47</span><span class="weather">PIOVIGGINE <b>·</b> 12°</span><span class="coords">45°28' N &nbsp; 9°12' E</span></div>
-        <div class="canvas-frame"><canvas id="game" aria-label="Mappa giocabile del quartiere"></canvas><div class="map-label label-top">VIALE PIAVE</div><div class="map-label label-left">VIA LECCO</div><div class="map-label label-bottom">PIAZZA RISORGIMENTO</div><div class="toast" id="toast" aria-live="polite"></div><div class="interact-hint" id="interactHint"><kbd>E</kbd> <span>PARLA</span></div></div>
+        <div class="canvas-frame"><canvas id="game" aria-label="Mappa giocabile del quartiere"></canvas><div class="map-label label-top">VIALE PIAVE</div><div class="map-label label-left">VIA LECCO</div><div class="map-label label-bottom">PIAZZA RISORGIMENTO</div><div class="toast" id="toast" aria-live="polite"></div><div class="interact-hint" id="interactHint"><kbd>E</kbd> <span>PARLA</span></div>
+          <div class="touch-controls" id="touchControls" aria-label="Comandi touch">
+            <div class="touch-pad" aria-label="Movimento">
+              <button type="button" class="pad-button pad-up" data-dir="arrowup" aria-label="Muovi in alto">↑</button>
+              <div class="pad-row"><button type="button" class="pad-button" data-dir="arrowleft" aria-label="Muovi a sinistra">←</button><span class="pad-center" aria-hidden="true"></span><button type="button" class="pad-button" data-dir="arrowright" aria-label="Muovi a destra">→</button></div>
+              <button type="button" class="pad-button pad-down" data-dir="arrowdown" aria-label="Muovi in basso">↓</button>
+            </div>
+            <button type="button" class="touch-interact" id="touchInteract"><span>E</span> PARLA</button>
+          </div>
+        </div>
         <div class="map-legend"><span><i class="legend-player"></i> TU</span><span><i class="legend-npc"></i> PERSONE</span><span><i class="legend-stop"></i> CONSEGNA</span><span class="legend-note">LA MAPPA È PICCOLA. LE STORIE NO.</span></div>
       </div>
 
