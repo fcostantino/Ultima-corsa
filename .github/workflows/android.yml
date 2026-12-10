@@ -21,13 +21,30 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Configure Godot Android export
+        env:
+          HOME: ${{ github.workspace }}/.godot-home
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable" "$HOME/.config/godot" godot/.godot/editor "$GITHUB_WORKSPACE/build"
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/godot-templates.tpz
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore "$HOME/debug.keystore" -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF_SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF_SETTINGS
+          chmod -R a+rwX godot/.godot
       - name: Export Android APK
         env:
-          HOME: /root
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/build" godot/.godot/editor
-          chmod -R a+rwX godot/.godot
-          godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
+          HOME: ${{ github.workspace }}/.godot-home
+        run: godot --headless --editor --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
