@@ -21,8 +21,11 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Export Android APK
+        env:
+          HOME: /root
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/build"
+          mkdir -p "$GITHUB_WORKSPACE/build" godot/.godot/editor
+          chmod -R a+rwX godot/.godot
           godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
