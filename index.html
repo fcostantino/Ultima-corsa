@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#171a19" />
+  <title>Ultima corsa — demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="wordmark" href="#" aria-label="Ultima corsa home"><span class="mark">UC</span><span>ULTIMA CORSA</span></a>
+      <div class="chapter"><span class="live-dot"></span> TURNO SERALE <span class="chapter-divider">/</span> PORTA VENEZIA</div>
+      <button class="sound-button" id="soundToggle" aria-label="Attiva o disattiva audio"><span class="sound-bars">▮ ▮ ▮</span> AUDIO <span id="soundState">OFF</span></button>
+    </header>
+
+    <section class="intro">
+      <div><p class="eyebrow">UNA STORIA DI CONSEGNE E CONSEGUENZE</p><h1>Il quartiere<br><em>si ricorda di te.</em></h1></div>
+      <p class="intro-copy">Una corsa, tre consegne, persone che non dimenticano.<br>Muoviti con <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o le frecce. Premi <kbd>E</kbd> per interagire.</p>
+    </section>
+
+    <section class="game-layout" aria-label="Demo giocabile">
+      <div class="playfield-wrap">
+        <div class="playfield-head"><span><span class="live-dot"></span> MILANO, 20:47</span><span class="weather">PIOVIGGINE <b>·</b> 12°</span><span class="coords">45°28' N &nbsp; 9°12' E</span></div>
+        <div class="canvas-frame"><canvas id="game" aria-label="Mappa giocabile del quartiere"></canvas><div class="map-label label-top">VIALE PIAVE</div><div class="map-label label-left">VIA LECCO</div><div class="map-label label-bottom">PIAZZA RISORGIMENTO</div><div class="toast" id="toast" aria-live="polite"></div><div class="interact-hint" id="interactHint"><kbd>E</kbd> <span>PARLA</span></div></div>
+        <div class="map-legend"><span><i class="legend-player"></i> TU</span><span><i class="legend-npc"></i> PERSONE</span><span><i class="legend-stop"></i> CONSEGNA</span><span class="legend-note">LA MAPPA È PICCOLA. LE STORIE NO.</span></div>
+      </div>
+
+      <aside class="dispatch">
+        <div class="dispatch-top"><div><p class="eyebrow">IL TUO GIRO <span class="route-count" id="routeCount">01 / 03</span></p><h2 id="missionTitle">Un pacco<br>per Giulia.</h2></div><div class="package-icon" aria-hidden="true">▰</div></div>
+        <div class="recipient"><div class="avatar" id="avatar">G</div><div><strong id="recipientName">Giulia R.</strong><span id="recipientLine">Citofono rotto. Terzo piano.</span></div><span class="distance" id="distance">120 m</span></div>
+        <div class="divider"></div>
+        <p class="section-label">IL QUARTIERE HA DETTO</p>
+        <div class="memory-card"><span class="memory-mark">“</span><p id="memoryText">«Se non risponde, lascialo a me. La conosco da quando era bambina.»</p><div class="memory-source"><span class="memory-dot"></span><span id="memorySource">ADA · PORTINAIA</span><span class="memory-time">2 MIN FA</span></div></div>
+        <div class="divider"></div>
+        <div class="status-row"><span>FIDUCIA NEL QUARTIERE</span><strong id="trustLabel">NEUTRA</strong></div><div class="trust-track"><span id="trustFill"></span></div>
+        <div class="status-row timer-row"><span>CONSEGNA ENTRO</span><strong id="timer">04:00</strong></div>
+        <div class="dispatch-bottom"><button class="primary-button" id="actionButton"><span>ACCETTA IL PACCO</span><b>↗</b></button><button class="quiet-button" id="resetButton">RICOMINCIA IL GIRO</button></div>
+      </aside>
+    </section>
+
+    <footer class="foot"><span>PROTOTIPO INTERATTIVO <b>·</b> BUILD 0.1</span><span>NESSUNA CONSEGNA È SOLO UN PACCO</span><span class="foot-right">FATTO CON CURA, A MILANO <b>✳</b></span></footer>
+  </main>
+  <div class="dialog-backdrop" id="dialogBackdrop" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogName"><button class="dialog-close" id="dialogClose" aria-label="Chiudi">×</button><p class="eyebrow" id="dialogRole">UNA PERSONA DEL QUARTIERE</p><h2 id="dialogName">Ada</h2><p class="dialog-copy" id="dialogCopy"></p><div class="choice-list" id="choiceList"></div><p class="dialog-foot">LE PERSONE RICORDANO LE TUE SCELTE.</p></section></div>
+  <script src="game.js"></script>
+</body>
+</html>
