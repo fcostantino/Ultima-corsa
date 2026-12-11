@@ -1,70 +1,72 @@
 extends RefCounted
-
-const City = preload("res://city.gd")
-const STEP = Vector2(640,480)
-var path := PackedVector2Array()
-var key = Vector2i(-1,-1)
-var finish = Vector2i(-1,-1)
+const Map = preload("res://ticinese.gd")
+const SCALE = 18.0
+const ANGLE = -1.14
+var points = PackedVector2Array()
+var links = []
+var incoming = []
 var safe = false
+var cached_safe = false
+var end = -1
+var via = {}
+var distances = {}
+var path = PackedVector2Array()
+var last = -1
 
-func node(p:Vector2):
-	return Vector2i((p/STEP).round().clamp(Vector2.ZERO,Vector2(20,16)))
+static func world(x,y):
+	return Vector2(x,y).rotated(ANGLE)*SCALE
 
-func edge(a:Vector2i,b:Vector2i):
-	if b.x<0 or b.y<0 or b.x>20 or b.y>16: return false
-	if a.x==b.x and a.x%2==0: return true
-	if a.y==b.y and a.y%2==0: return true
-	if safe: return false
-	var cell = Vector2i(mini(a.x,b.x)/2,mini(a.y,b.y)/2)
-	return City.vertical(cell.x,cell.y)==(a.x==b.x)
+func _init():
+	for n in Map.NODES:
+		points.append(world(n[0],n[1]))
+		links.append({})
+		incoming.append({})
+	for e in Map.SEGS:
+		connect_edge(e[0],e[1],e)
+		if not e[3]: connect_edge(e[1],e[0],e)
 
-func refresh(p:Vector2,goal:Vector2):
-	var start = node(p)
-	var end = node(goal)
-	if start==key and finish==end: return
-	key = start
-	finish = end
-	# A* over half-blocks. The rider can always leave a passage already entered.
-	var cost = {}
-	var parent = {}
-	var pending = [start]
-	cost[start] = 0.0
-	while not pending.is_empty():
-		var at = pending.pop_back()
-		if at==end: break
-		for direction in [Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN]:
-			var next = at+direction
-			var was_safe = safe
-			if at==start and at.x%2 and at.y%2: safe=false
-			var allowed = edge(at,next)
-			safe=was_safe
-			if not allowed: continue
-			var segment = 640 if direction.x else 480
-			var narrow = (direction.x!=0 and at.y%2) or (direction.y!=0 and at.x%2)
-			var value = cost[at]+segment*(1.06 if narrow else 1.0)
-			if value>=cost.get(next,INF): continue
-			cost[next]=value
-			parent[next]=at
-			if next not in pending: pending.append(next)
-		pending.sort_custom(func(a,b): return cost[a]+heuristic(a,end)>cost[b]+heuristic(b,end))
+func connect_edge(a,b,e):
+	links[a][b]=e
+	incoming[b][a]=points[a].distance_to(points[b])
+
+# Reverse Dijkstra. Reuse the tree until a destination or preference changes.
+func refresh(node,goal):
+	if goal!=end or cached_safe!=safe:
+		end=goal
+		cached_safe=safe
+		last=-1
+		via.clear()
+		distances.clear()
+		distances[goal]=0.0
+		var q=[goal]
+		while q.size():
+			var v=q.pop_back()
+			for u in incoming[v]:
+				var cost=incoming[v][u]
+				if safe and not links[u][v][5]: cost*=1.6
+				var total=cost+distances[v]
+				if total>=distances.get(u,INF): continue
+				via[u]=v
+				distances[u]=total
+				if u not in q: q.append(u)
+			q.sort_custom(func(a,b): return distances[a]>distances[b])
+	if last==node: return
+	last=node
 	path.clear()
-	var here = end
-	while parent.has(here):
-		path.append(Vector2(here)*STEP)
-		here = parent[here]
-	path.append(Vector2(start)*STEP)
-	path.reverse()
+	path.append(points[node])
+	while via.has(node):
+		node=via[node]
+		path.append(points[node])
 
-func heuristic(a,b):
-	var d = (a-b).abs()
-	return d.x*640+d.y*480
-
-func lead(p:Vector2,goal:Vector2):
-	if path.size()<2 or p.distance_to(goal)<175: return goal
-	var axis = path[0].direction_to(path[1])
-	var offset = (p-path[0]).dot(axis.orthogonal())
-	if absf(offset)>109: return path[0]
-	if path.size()>2 and p.distance_to(path[1])<115:
-		return path[1]+path[1].direction_to(path[2])*115
-	if path.size()==2: return goal
-	return path[1]
+func choose(a,b,aim):
+	var next=-1
+	var best=-INF
+	var forward=points[a].direction_to(points[b])
+	var dir=forward if aim==Vector2.ZERO else aim
+	for c in links[b]:
+		var score=points[b].direction_to(points[c]).dot(dir)
+		if c==a and links[b].size()>1: score-=.28
+		if score>best:
+			best=score
+			next=c
+	return next

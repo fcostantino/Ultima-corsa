@@ -1,60 +1,205 @@
 extends RefCounted
+const Route = preload("res://route.gd")
+const Map = preload("res://ticinese.gd")
+const HALF = Vector2(142,43) # half coach plus scooter radius
+const STOP = 926
+const LINE = [925,926,867,868,51,514,515,516,40,673,674,675,424,269]
+var nav = Route.new()
+var a = 925
+var b = 926
+var along = 0.0
+var lateral = 0.0
+var active = []
+var trams = []
+var track = Curve2D.new()
+var platform = 0.0
+var limit = 30
+var waiting = ""
+var yielding = 0.0
+var interventions = 0
+var tram_hits = 0
+var contacts = 0
+var crossed = 0
+var last_block = -1
+var side = 0.0
+var heading = Vector2.RIGHT
+var lane = Vector2.DOWN
+var distance = 0.0
+var street = ""
+var clock = 0.0
+var in_stop = false
 
-const X = 1280
-const Y = 960
-const END = Vector2(12800,7680)
-const RAIL = 3840
-const HALF = 112
-const COURT = 47
+func _init():
+	for i in LINE.size():
+		var n=LINE[i]
+		var d=nav.points[LINE[maxi(0,i-1)]].direction_to(nav.points[LINE[mini(LINE.size()-1,i+1)]])
+		track.add_point(nav.points[n]+d.orthogonal()*26)
+		if n==STOP: platform=track.get_baked_length()
+	for offset in [630,4220,7970]:
+		trams.append({"s":float(offset),"rest":0.0,"p":track.sample_baked(offset),"dir":Vector2.RIGHT,"old":track.sample_baked(offset)})
+	enter(a,b)
+	lateral=side
 
-# Each block has two wings. A gold passage connects streets halfway along the block.
-static func vertical(i:int,j:int):
-	return i==4 or (i+2*j)%3 != 1
+func enter(u,v):
+	a=u
+	b=v
+	heading=nav.points[a].direction_to(nav.points[b])
+	lane=heading.orthogonal()
+	distance=nav.points[a].distance_to(nav.points[b])
+	var edge=nav.links[a][b]
+	street=Map.NAMES[edge[2]]
+	limit=edge[4]
+	side=90 if street=="Corso San Gottardo" else (0 if edge[3] else (37 if edge[5] else 25))
+	along=0.0
+	last_block=-1
 
-static func wings(i:int,j:int):
-	var origin = Vector2(i*X,j*Y)+Vector2.ONE*HALF
-	var size = Vector2(X,Y)-Vector2.ONE*HALF*2
-	var axis = Vector2.RIGHT if vertical(i,j) else Vector2.DOWN
-	var wing = size-axis*(size.dot(axis)*.5+COURT)
-	return [Rect2(origin,wing),Rect2(origin+axis*(size.dot(axis)*.5+COURT),wing)]
+func center():
+	return nav.points[a]+heading*along
 
-static func tram(t:float,k:int=0):
-	return Vector2(fposmod(6350+t*153+k*13700.0/3,13700)-450,RAIL)
+func spawn(bike):
+	bike.p=center()+lane*lateral
+	bike.nose=heading
 
-static func closest(t:float,x:float):
-	var best = tram(t)
-	for k in [1,2]:
-		var candidate = tram(t,k)
-		if absf(candidate.x-x)<absf(best.x-x): best = candidate
-	return best
+static func officer(n):
+	return n in [926,515,48,936,832] or n%13==0
 
-static func resolve(b,t:float):
-	var crash = false
-	var edge = b.p.clamp(Vector2.ONE*-88,END+Vector2.ONE*88)
-	if edge != b.p:
-		crash = b.hit(b.p.direction_to(edge))
-		b.p = edge
-	var i = clampi(floori(b.p.x/X),0,9)
-	var j = clampi(floori(b.p.y/Y),0,7)
-	for box in wings(i,j):
-		crash = eject(b,box.grow(16)) or crash
-	var car = closest(t,b.p.x)
-	if absf(b.p.x-car.x)<136 and absf(b.p.y-car.y)<46:
-		var normal = Vector2.UP if b.p.y<=car.y else Vector2.DOWN
-		b.p.y = car.y+normal.y*46
-		if b.impact<=0:
-			b.v *= .22
-			b.impact = 1
-			crash = true
-	return crash
+static func crossing(n):
+	return Map.NODES[n][2]!=0 or n in [926,515,48,936,832]
 
-static func eject(b,box:Rect2):
-	if not box.has_point(b.p): return false
-	var d = b.p-box.get_center()
-	var gap = box.size*.5-d.abs()
-	var n = Vector2(signf(d.x),0) if gap.x<gap.y else Vector2(0,signf(d.y))
-	b.p += n*(minf(gap.x,gap.y)+.1)
-	return b.hit(n)
+func phase(n):
+	return fposmod(clock+n*1.71,14.0)
 
-static func alley(p:Vector2):
-	return absf(wrapf(p.x,-640,640))>HALF and absf(wrapf(p.y,-480,480))>HALF
+func pedestrian(n):
+	return crossing(n) and phase(n)>=1 and phase(n)<6
+
+func blocked(n):
+	if not crossing(n): return ""
+	if officer(n) and phase(n)<6.4: return "ALT  •  Polizia locale"
+	if pedestrian(n) or phase(n)<1: return "Precedenza ai pedoni"
+	if Map.NODES[n][2]==2 and phase(n)<7: return "Semaforo rosso"
+	return ""
+
+# Relative swept rectangle in the frame of the moving coach. A stopped
+# scooter cannot jump from one side of a carriage to the other.
+static func sweep(old:Vector2,now:Vector2):
+	var motion=now-old
+	var first=0.0
+	var last_t=1.0
+	var normal=Vector2.ZERO
+	for axis in 2:
+		if absf(motion[axis])<.00001:
+			if absf(old[axis])>=HALF[axis]: return []
+			continue
+		var t1=(-HALF[axis]-old[axis])/motion[axis]
+		var t2=(HALF[axis]-old[axis])/motion[axis]
+		if minf(t1,t2)>=first:
+			first=minf(t1,t2)
+			normal=Vector2.ZERO
+			normal[axis]=-signf(motion[axis])
+		last_t=minf(last_t,maxf(t1,t2))
+		if first>last_t: return []
+	if normal==Vector2.ZERO:
+		if absf(old.x)>=HALF.x or absf(old.y)>=HALF.y: return []
+		var gap=HALF-old.abs()
+		var k=0 if gap.x<gap.y else 1
+		normal[k]=1 if old[k]>=0 else -1
+	var fixed=now
+	var axis=0 if normal.x else 1
+	fixed[axis]=normal[axis]*(HALF[axis]+.6)
+	return [fixed,normal]
+
+func run_trams(dt,bike):
+	in_stop=false
+	for car in trams:
+		car.old=car.p
+		var local=(bike.p-car.p).rotated(-car.dir.angle())
+		if car.rest>0:
+			car.rest-=dt
+			in_stop=true
+		elif not (local.x>0 and local.x<HALF.x+28 and absf(local.y)<HALF.y+3):
+			var before=car.s
+			car.s+=dt*124
+			if before<platform and car.s>=platform:
+				car.s=platform
+				car.rest=9.0
+				in_stop=true
+			if car.s>track.get_baked_length():
+				if bike.p.distance_to(track.get_point_position(0))<210:
+					car.s=track.get_baked_length()
+				else:
+					car.s=0.0
+					car.old=track.get_point_position(0)
+			car.p=track.sample_baked(car.s)
+		car.dir=track.sample_baked(car.s-0.0 if car.s<32 else car.s-32).direction_to(track.sample_baked(car.s+32))
+
+func collide(old,pos):
+	for car in trams:
+		if old.distance_squared_to(car.old)>90000 and pos.distance_squared_to(car.p)>90000: continue
+		var rot=car.dir.angle()
+		var result=sweep((old-car.old).rotated(-rot),(pos-car.p).rotated(-rot))
+		if not result.is_empty(): return [car.p+result[0].rotated(rot),result[1].rotated(rot)]
+	return []
+
+func step(bike,dt,aim,gas,brake,turbo):
+	clock+=dt
+	run_trams(dt,bike)
+	waiting=""
+	var old=bike.p
+	var rail=street=="Corso San Gottardo"
+	var remain=distance-along
+	var steer=aim.dot(lane)
+	var wanted=side
+	# Follow the street tangent, allowing lateral positioning before a turn.
+	if aim.dot(heading)>.45 and remain>150: wanted+=steer*(78 if rail else 35)
+	var dir=(heading+lane*clampf((wanted-lateral)/70,-.7,.7)).normalized()
+	var stop=blocked(b)
+	var stop_line=maxf(2,distance-75)
+	var approaching=stop!="" and along<=stop_line+.1
+	var auto_brake=approaching and stop_line-along<=bike.v.length_squared()/980+10
+	if auto_brake:
+		waiting=stop
+		if last_block!=b and bike.v.length()>85 and not brake and (gas or turbo):
+			interventions+=1
+			last_block=b
+	# Anticipate lower speed limits and tight bends on the following street.
+	var next=nav.choose(a,b,aim)
+	var cap=float(limit)*5
+	if next>=0:
+		var out=nav.points[b].direction_to(nav.points[next])
+		var corner=clampf(heading.dot(out),0,1)
+		var exit_speed=minf(nav.links[b][next][4]*5,70+corner*180)
+		cap=minf(cap,sqrt(exit_speed*exit_speed+720*maxf(0,remain-8)))
+	bike.step(dt,dir,gas and not auto_brake,brake or auto_brake,turbo and not auto_brake,rail,cap)
+	var moved=(bike.p-old).dot(heading)
+	lateral=move_toward(lateral,wanted,bike.v.length()*dt*.6)
+	along+=maxf(0,moved)
+	if approaching and along>=stop_line:
+		along=stop_line
+		bike.v=Vector2.ZERO
+		waiting=stop
+	bike.p=center()+lane*lateral
+	var impact=collide(old,bike.p)
+	if not impact.is_empty():
+		bike.p=impact[0]
+		along=clampf((bike.p-nav.points[a]).dot(heading),0,distance)
+		lateral=(bike.p-center()).dot(lane)
+		var hard=bike.impact<=0
+		bike.v=Vector2.ZERO
+		waiting="Tram 3  •  lascia spazio"
+		if hard:
+			bike.impact=1
+			tram_hits+=1
+		return hard
+	if along>=distance and next>=0:
+		if crossing(b): crossed+=1
+		var prev=bike.p
+		enter(b,next)
+		lateral=clampf((prev-center()).dot(lane),-105,105)
+		bike.v=heading*minf(bike.v.length(),limit*5)
+		bike.nose=heading
+		bike.lean=clampf(dir.cross(heading),-1,1)
+		# Never snap across a tram while changing the reference segment.
+		var proposed=center()+lane*lateral
+		var block=collide(prev,proposed)
+		bike.p=proposed if block.is_empty() else block[0]
+	return false
