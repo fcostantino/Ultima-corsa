@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'rebuild/turno-porta-ticinese']
     paths:
       - 'godot/**'
       - '.github/workflows/android.yml'
@@ -53,7 +53,7 @@ jobs:
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
           godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/import.log; then exit 1; fi
-          timeout 90 godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
+          timeout 90 godot --verbose --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
             exit 1
           fi
@@ -125,21 +125,49 @@ jobs:
             adb install Ultima-Corsa.apk
             adb logcat -c
             adb shell monkey -p com.fcostantino.ultimacorsa -c android.intent.category.LAUNCHER 1
-            sleep 18
+            sleep 25
             adb logcat -d | grep -Ei 'Godot Engine|SCRIPT ERROR|FATAL EXCEPTION|Fatal signal|Vulkan|OpenGL Renderer' | tail -30
             adb shell pidof com.fcostantino.ultimacorsa
             adb exec-out screencap -p > menu.png
+            adb shell wm size
             adb shell input tap 530 861
-            sleep 3
+            sleep 6
             adb exec-out screencap -p > street.png
             adb shell pidof com.fcostantino.ultimacorsa
+            adb shell input swipe 1760 892 1760 892 1800
+            adb exec-out screencap -p > drive.png
+            adb logcat -d -s godot
       - name: Inspect emulator screens
         run: |
-          for f in menu street; do
-            convert "$f.png" -resize 680x380 "$f.jpg"
+          sudo apt-get update -qq
+          sudo apt-get install -y imagemagick
+          for f in menu street drive; do
+            if command -v magick; then magick "$f.png" -resize 680x380 "$f.jpg"; else convert "$f.png" -resize 680x380 "$f.jpg"; fi
             echo "DROID$f $(base64 -w0 "$f.jpg")"
           done
       - uses: actions/upload-artifact@v4
         with:
           name: Android-screen
           path: '*.png'
+
+  test-downloads:
+    needs: [android, play]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rebuild/turno-porta-ticinese' && startsWith(github.event.head_commit.message, 'Test build ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ultima-Corsa-Android
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gameplay
+      - name: Publish versioned test links from the feature branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum Ultima-Corsa.apk Ticinese.mp4 | tee SHA256SUMS
+          tag="ticinese-${GITHUB_SHA:0:8}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Ticinese / $tag" --notes "Build di prova ARM64, firma debug. Video in Godot 4.3 desktop con comandi simulati." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'

@@ -132,7 +132,7 @@ func building(box:Rect2,n:int):
 			slab(c+up*.67+Vector2(3,0),18,-up.y*.25,GOLD)
 			draw_line(c+up*.7+Vector2(12,0),c+up*.37+Vector2(12,0),wall,2)
 		draw_line(c+up*.32-Vector2(5,0),c+up*.32+Vector2(29,0),wall.darkened(.45),4)
-	if -up.y>56 and n!=34:
+	if -up.y>56 and n!=34 and n not in [11,36]:
 		for k in range(100,int(u.x)-60,295):
 			var c = p+Vector2(k,0)
 			slab(c-Vector2(59,46),118,47,INK)
@@ -221,6 +221,7 @@ func district(s,brake):
 	slab(Vector2.ZERO,960,540,Color("202a3e"))
 	plane(Rect2(-112,-112,13024,7904),0,ROAD)
 	world_time=s.elapsed
+	perimeter()
 	canal()
 	var x = floori(cam.x/1280)
 	var y = floori(cam.y/960)
@@ -357,3 +358,31 @@ func canal():
 			if i%2: 
 				var q = c+Vector2(66+sin(world_time*3+k)*12+k*2,20+k*6)*zoom
 				draw_line(q,q+Vector2(18+k%5*4,0),Color("ffad5680"),3)
+
+func perimeter():
+	var row = floori(cam.y/960)
+	var col = floori(cam.x/1280)
+	for j in range(maxi(row-1,-1),mini(row+2,9)):
+		if cam.x<890:
+			building(Rect2(-1152,j*960-82,1038,938),83+j)
+		if cam.x>11910:
+			building(Rect2(12914,j*960-82,1038,938),64+j)
+	if cam.y<610:
+		for i in range(maxi(0,col-1),mini(10,col+2)):
+			building(Rect2(i*1280-106,-1015,1264,899),72+i)
+	# The four delivery bars face the street. Projecting signs identify the door.
+	for idx in 4:
+		var pt = [Vector2(-205,7585),Vector2(11520,-116),Vector2(12568,7570),Vector2(6596,4688)][idx]
+		var p = screen(pt)
+		if p.x< -114 or p.x>1074 or p.y< -50 or p.y>661: continue
+		slab(p-Vector2(78,88),156,90,Color("234341"))
+		slab(p-Vector2(69,54),138,55,INK)
+		for m in 5:
+			slab(p+Vector2(-62+26*m,-44),22,42,Color("d7884d"))
+		slab(p-Vector2(85,98),170,39,Color("284645"))
+		label_at(p-Vector2(0,71),["BAR ELIO","CLUB 33","ALBA","DA PINA"][idx],21,PAPER,true)
+		for m in 14:
+			var c = p+Vector2(-84+12*m,-59)
+			slab(c,12,12,PAPER if m%2 else RED)
+			draw_circle(c+Vector2(6,12),6,PAPER if m%2 else RED)
+		halo(p,108,GOLD)

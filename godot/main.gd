@@ -296,11 +296,14 @@ func hud():
 	elif s.elapsed<12: hint="Indica la direzione col pollice sinistro. Tieni GAS a destra."
 	elif s.elapsed<19: hint="Scorri dal gas al turbo. Le doppie frecce indicano i cortili."
 	elif s.leg==1 and s.delivered==0: hint="MAP per scegliere il bar. Evita il turbo e le curve strette."
-	elif s.leg==2 and s.stage==0: hint="Aspetta sul lato dei binari. GAS verso destra quando arriva il 15."
+	elif s.leg==2 and s.stage==0:
+		if absf(b.p.y-3840)>120: hint="Raggiungi la linea oro. Aspetta il 15 a lato dei binari."
+		elif s.sync>0 and b.p.distance_to(s.target())<220: hint="Lea  /  Così! Tieni il gas, ti passo le chiavi dal finestrino."
+		else: hint="Aspetta a lato dei binari. Tieni GAS verso destra quando arriva il 15."
 	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club 15."
 	if s.leg==1 and s.balance<.35 and s.tip<=0: hint="Cassa instabile! Rallenta sotto i 17 km/h."
 	if hint!="":
-		card(186,101,588,40,Color("191d32ee"))
+		card(161,101,638,40,Color("191d32ee"))
 		label_at(Vector2(480,127),hint,16,PAPER,true)
 
 func _draw():
