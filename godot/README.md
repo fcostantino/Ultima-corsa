@@ -17,6 +17,7 @@ Grafica, icona e suoni sono generati dal codice originale del progetto o disegna
 Con Godot 4.3 disponibile nel PATH, dalla radice esegui
 
 ```sh
+godot --headless --path godot --script res://tests/bake.gd
 godot --headless --path godot --editor --import
 godot --headless --path godot --script res://tests/block.gd
 godot --headless --path godot --script res://tests/circuit.gd
@@ -29,7 +30,7 @@ Su desktop usa WASD o frecce, Spazio per gas o avvio, Ctrl per frenare, Maiusc p
 
 ## Export
 
-Installa i template 4.3, JDK 17 e Android SDK. Configura i percorsi in Editor Settings → Export → Android. Esegui dalla cartella godot
+Il primo comando di verifica prepara le sei risorse audio prima dell’export per evitare la sintesi all’avvio su Android. Quando mancano, la versione di sviluppo genera gli stessi suoni all’avvio. Installa i template 4.3, JDK 17 e Android SDK. Configura i percorsi in Editor Settings → Export → Android. Esegui dalla cartella godot
 
 ```sh
 godot --headless --export-debug Android ../Ultima-Corsa.apk

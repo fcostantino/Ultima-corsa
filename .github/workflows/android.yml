@@ -50,6 +50,8 @@ jobs:
             "$ANDROID_HOME" "$JAVA_HOME" > "$settings/editor_settings-4.3.tres"
       - name: Import and test the game
         run: |
+          godot --headless --path godot --script res://tests/bake.gd
+          test -s godot/voice2.res
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
           godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/import.log; then exit 1; fi
@@ -83,6 +85,8 @@ jobs:
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o engine.zip
           unzip -q engine.zip
           mv Godot_v4.3-stable_linux.x86_64 engine
+          ./engine --headless --path godot --script res://tests/bake.gd
+          test -s godot/voice2.res
           ./engine --headless --path godot --editor --import 2>&1 | tee import.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log; then exit 1; fi
           timeout 60 ./engine --headless --path godot --script res://tests/smoke.gd 2>&1 | tee smoke.log
@@ -125,7 +129,8 @@ jobs:
             adb install Ultima-Corsa.apk
             adb logcat -c
             adb shell monkey -p com.fcostantino.ultimacorsa -c android.intent.category.LAUNCHER 1
-            sleep 25
+            for i in $(seq 1 45); do if adb logcat -d -s godot | grep -q TICINESE_MENU; then break; fi; sleep 2; done
+            sleep 3
             adb logcat -d | grep -Ei 'Godot Engine|SCRIPT ERROR|FATAL EXCEPTION|Fatal signal|Vulkan|OpenGL Renderer' | tail -30
             adb shell pidof com.fcostantino.ultimacorsa
             adb exec-out screencap -p > menu.png
@@ -136,7 +141,8 @@ jobs:
             adb shell pidof com.fcostantino.ultimacorsa
             adb shell input swipe 1760 892 1760 892 1800
             adb exec-out screencap -p > drive.png
-            adb logcat -d -s godot
+            sleep 3
+            adb logcat -d -s godot | tee boot.log
       - name: Inspect emulator screens
         run: |
           sudo apt-get update -qq
@@ -145,13 +151,16 @@ jobs:
             if command -v magick; then magick "$f.png" -resize 680x380 "$f.jpg"; else convert "$f.png" -resize 680x380 "$f.jpg"; fi
             echo "DROID$f $(base64 -w0 "$f.jpg")"
           done
+          grep TICINESE_MENU boot.log
+          grep TICINESE_RIDE boot.log
+          grep TICINESE_MOVING boot.log
       - uses: actions/upload-artifact@v4
         with:
           name: Android-screen
           path: '*.png'
 
   test-downloads:
-    needs: [android, play]
+    needs: [android, play, android-boot]
     if: github.event_name == 'push' && github.ref == 'refs/heads/rebuild/turno-porta-ticinese' && startsWith(github.event.head_commit.message, 'Test build ')
     runs-on: ubuntu-latest
     permissions:

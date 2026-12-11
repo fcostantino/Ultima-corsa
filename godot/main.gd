@@ -17,6 +17,7 @@ var bests = []
 var low = false
 var clock = 0.0
 var fresh = false
+var reported = false
 var config = ConfigFile.new()
 var manual = false
 var nav = preload("res://route.gd").new()
@@ -36,6 +37,7 @@ func navigate():
 
 func _ready():
 	add_child(audio)
+	if OS.is_debug_build(): RenderingServer.frame_post_draw.connect(boot_report,CONNECT_ONE_SHOT)
 	config.load("user://ticinese.cfg")
 	best = config.get_value("night","best",0.0)
 	bests = config.get_value("night","splits",[])
@@ -45,6 +47,9 @@ func _ready():
 	if config.get_value("night","mute",false): audio.toggle()
 	Engine.max_fps = 30 if low else 60
 	cam = s.bike.p+Vector2(126,-22)
+
+func boot_report():
+	print("TICINESE_MENU ",Time.get_ticks_msec())
 
 func save():
 	config.set_value("night","best",best)
@@ -64,6 +69,7 @@ func change(next):
 	aim = Vector2.ZERO
 
 func start():
+	if OS.is_debug_build(): print("TICINESE_RIDE ",Time.get_ticks_msec())
 	s = Shift.new()
 	change("ride")
 	navigate()
@@ -146,6 +152,9 @@ func controls():
 
 func advance(dt):
 	s.step(dt,aim,gas,brake,turbo)
+	if not reported and s.bike.v.length()>40:
+		reported=true
+		if OS.is_debug_build(): print("TICINESE_MOVING ",s.bike.p)
 	if s.cue>=0: audio.cues[s.cue].play()
 	if s.bell: audio.bell.play()
 	cam = cam.lerp(s.bike.p+s.bike.v*.48,1-exp(-dt*5.6))

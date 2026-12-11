@@ -7,7 +7,7 @@ var bell: AudioStreamPlayer
 var cues = []
 var muted := false
 
-func voice(kind:int,seconds:float,repeat:bool):
+func synthesize(kind:int,seconds:float,repeat:bool):
 	var stream = AudioStreamWAV.new()
 	stream.mix_rate = 22050
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
@@ -46,6 +46,11 @@ func voice(kind:int,seconds:float,repeat:bool):
 	if repeat:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end = count
+	return stream
+
+func voice(kind:int,seconds:float,repeat:bool):
+	var path = "res://voice%d.res"%kind
+	var stream = load(path) if ResourceLoader.exists(path) else synthesize(kind,seconds,repeat)
 	var player = AudioStreamPlayer.new()
 	player.stream = stream
 	player.volume_db = -16
