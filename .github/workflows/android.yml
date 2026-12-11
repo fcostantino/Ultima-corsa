@@ -51,7 +51,7 @@ jobs:
       - name: Import and test the game
         run: |
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
-          godot --headless --path godot --script res://tests/block.gd
+          godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
           timeout 90 godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
             exit 1
@@ -60,6 +60,7 @@ jobs:
         run: |
           godot --headless --path godot --export-debug Android "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
           test -s build/Ultima-Corsa.apk
+          test "$(unzip -Z1 build/Ultima-Corsa.apk | cut -d/ -f1,2 | grep '^lib/' | sort -u)" = lib/arm64-v8a
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -n "$apksigner"
           "$apksigner" verify --verbose build/Ultima-Corsa.apk
@@ -70,3 +71,26 @@ jobs:
           path: build/Ultima-Corsa.apk
           if-no-files-found: error
           retention-days: 30
+
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run deterministic tests and record the actual game
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o engine.zip
+          unzip -q engine.zip
+          mv Godot_v4.3-stable_linux.x86_64 engine
+          ./engine --headless --path godot --editor --import 2>&1 | tee import.log
+          timeout 60 ./engine --headless --path godot --script res://tests/smoke.gd 2>&1 | tee smoke.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load' import.log smoke.log || exit 1
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          xvfb-run -a ./engine --path godot --resolution 960x540 --write-movie "$PWD/ride.avi" --fixed-fps 30 --quit-after 750 --script res://tests/ride.gd 2>&1 | tee ride.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' ride.log; then exit 1; fi
+          ffmpeg -loglevel error -i ride.avi -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart -c:a aac Ticinese.mp4
+          ffprobe -v error -show_entries stream=codec_name,duration Ticinese.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gameplay
+          path: Ticinese.mp4
