@@ -27,9 +27,22 @@ jobs:
         run: |
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable" "$HOME/.config/godot" godot/.godot/editor "$GITHUB_WORKSPACE/build"
           cp -R /root/.local/share/godot/export_templates/4.3.stable/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
-          cp /root/.config/godot/editor_settings-4.3.tres "$HOME/.config/godot/editor_settings-4.3.tres"
           cp /root/debug.keystore "$HOME/debug.keystore"
-          sed -i "s|/root/debug.keystore|$HOME/debug.keystore|g" "$HOME/.config/godot/editor_settings-4.3.tres"
+          godot --headless --editor --path godot --quit
+          python3 - "$HOME/.config/godot/editor_settings-4.3.tres" "$HOME/debug.keystore" <<'PY_SETTINGS'
+          import pathlib, sys
+          settings = pathlib.Path(sys.argv[1])
+          keystore = sys.argv[2]
+          content = settings.read_text()
+          values = (
+              'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"\n'
+              'export/android/android_sdk_path = "/usr/lib/android-sdk"\n'
+              f'export/android/debug_keystore = "{keystore}"\n'
+              'export/android/debug_keystore_user = "androiddebugkey"\n'
+              'export/android/debug_keystore_pass = "android"\n'
+          )
+          settings.write_text(content.replace("[resource]\n", "[resource]\n" + values, 1))
+          PY_SETTINGS
           chmod -R a+rwX godot/.godot
       - name: Export Android APK
         env:
