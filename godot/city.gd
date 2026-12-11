@@ -28,12 +28,13 @@ var distance = 0.0
 var street = ""
 var clock = 0.0
 var in_stop = false
+var committed = -1
 
 func _init():
 	for i in LINE.size():
 		var n=LINE[i]
 		var d=nav.points[LINE[maxi(0,i-1)]].direction_to(nav.points[LINE[mini(LINE.size()-1,i+1)]])
-		track.add_point(nav.points[n]+d.orthogonal()*26)
+		track.add_point(nav.points[n]-d.orthogonal()*26)
 		if n==STOP: platform=track.get_baked_length()
 	for offset in [630,4220,7970]:
 		trams.append({"s":float(offset),"rest":0.0,"p":track.sample_baked(offset),"dir":Vector2.RIGHT,"old":track.sample_baked(offset)})
@@ -44,7 +45,7 @@ func enter(u,v):
 	a=u
 	b=v
 	heading=nav.points[a].direction_to(nav.points[b])
-	lane=heading.orthogonal()
+	lane=-heading.orthogonal()
 	distance=nav.points[a].distance_to(nav.points[b])
 	var edge=nav.links[a][b]
 	street=Map.NAMES[edge[2]]
@@ -52,6 +53,7 @@ func enter(u,v):
 	side=90 if street=="Corso San Gottardo" else (0 if edge[3] else (37 if edge[5] else 25))
 	along=0.0
 	last_block=-1
+	committed=-1
 
 func center():
 	return nav.points[a]+heading*along
@@ -70,10 +72,10 @@ func phase(n):
 	return fposmod(clock+n*1.71,14.0)
 
 func pedestrian(n):
-	return crossing(n) and phase(n)>=1 and phase(n)<6
+	return committed!=n and crossing(n) and phase(n)>=1 and phase(n)<6
 
 func blocked(n):
-	if not crossing(n): return ""
+	if committed==n or not crossing(n): return ""
 	if officer(n) and phase(n)<6.4: return "ALT  •  Polizia locale"
 	if pedestrian(n) or phase(n)<1: return "Precedenza ai pedoni"
 	if Map.NODES[n][2]==2 and phase(n)<7: return "Semaforo rosso"
@@ -130,11 +132,11 @@ func run_trams(dt,bike):
 					car.s=0.0
 					car.old=track.get_point_position(0)
 			car.p=track.sample_baked(car.s)
-		car.dir=track.sample_baked(car.s-0.0 if car.s<32 else car.s-32).direction_to(track.sample_baked(car.s+32))
+		car.dir=track.sample_baked(maxf(0,car.s-32)).direction_to(track.sample_baked(car.s+32))
 
 func collide(old,pos):
 	for car in trams:
-		if old.distance_squared_to(car.old)>90000 and pos.distance_squared_to(car.p)>90000: continue
+		if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,old-car.old,pos-car.p).length_squared()>26000: continue
 		var rot=car.dir.angle()
 		var result=sweep((old-car.old).rotated(-rot),(pos-car.p).rotated(-rot))
 		if not result.is_empty(): return [car.p+result[0].rotated(rot),result[1].rotated(rot)]
@@ -150,10 +152,12 @@ func step(bike,dt,aim,gas,brake,turbo):
 	var steer=aim.dot(lane)
 	var wanted=side if rail else side*minf(1,remain/180)
 	# Follow the street tangent, allowing lateral positioning before a turn.
-	if aim.dot(heading)>.45 and remain>150: wanted+=steer*(78 if rail else 35)
+	if aim.dot(heading)>.45 and remain>150:
+		wanted=clampf(wanted+steer*(78 if rail else 35),-47,99 if rail else 51)
 	var dir=(heading+lane*clampf((wanted-lateral)/70,-.7,.7)).normalized()
 	var stop=blocked(b)
 	var stop_line=maxf(2,distance-75)
+	if along>stop_line+.1 and stop=="": committed=b
 	var approaching=stop!="" and along<=stop_line+.1
 	var auto_brake=approaching and stop_line-along<=bike.v.length_squared()/980+10
 	if auto_brake:
@@ -163,6 +167,7 @@ func step(bike,dt,aim,gas,brake,turbo):
 			last_block=b
 	# Anticipate lower speed limits and tight bends on the following street.
 	var next=nav.choose(a,b,aim)
+	if aim==Vector2.ZERO and distance<190 and nav.via.has(b): next=nav.via[b]
 	if aim!=Vector2.ZERO and nav.path.size()>1 and aim.dot(nav.path[0].direction_to(nav.path[1]))>.84:
 		next=nav.via[b]
 	var cap=float(limit)*5

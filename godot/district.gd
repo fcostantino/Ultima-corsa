@@ -120,7 +120,7 @@ func index_city(nav):
 func house(pts,id,box):
 	var wall=Color(WALLS[id%6])
 	var rise=clampf(Geo.BUILDINGS[id][0]*24,42,124)*zoom
-	if box.get_center().y>cam.y: rise*=.35
+	if box.get_center().y>cam.y: rise*=.3
 	var up=Vector2(0,-rise)
 	var roof=PackedVector2Array()
 	for p in pts: roof.append(screen(p)+up)
@@ -128,7 +128,7 @@ func house(pts,id,box):
 	for i in roof.size():
 		var a=roof[i-1]-up
 		var b=roof[i]-up
-		if (b.x>a.x)==clockwise: continue
+		if (b.x>a.x)!=clockwise: continue
 		if b.x<a.x:
 			var tmp=b
 			b=a
@@ -150,7 +150,7 @@ func house(pts,id,box):
 				slab(v+Vector2(2,2),w-4,rise*.31,GOLD)
 				draw_line(v+Vector2(w*.5,0),v+Vector2(w*.5,rise*.36),shade,2)
 			draw_line(v+Vector2(-3,rise*.4),v+Vector2(w+3,rise*.4),shade.darkened(.55),3)
-		if dx>171 and rise>54 and absf(a.y-b.y)<dx*.32:
+		if dx>153 and rise>54 and absf(a.y-b.y)<dx*.58:
 			var c=(a+b)*.5
 			slab(c-Vector2(62,51),124,51,INK)
 			for j in 5: slab(c+Vector2(-58+j*24,-38),19,36,Color("ffb361"))
@@ -173,7 +173,7 @@ func road(id,pts,outline):
 	var a=screen(pts[0])
 	var b=screen(pts[1])
 	var t=pts[0].direction_to(pts[1])
-	var w=124 if e[2]==100 else (89 if e[5] else 65)
+	var w=117 if e[2]==100 else (89 if e[5] else 65)
 	if outline: w+=16
 	var r=project(t.orthogonal())*w*zoom
 	var color=Color("857473") if outline else ROAD
@@ -186,7 +186,7 @@ func details(id,pts,s,marks):
 	var b=pts[1]
 	var t=a.direction_to(b)
 	var side=t.orthogonal()
-	var w=124 if e[2]==100 else (89 if e[5] else 65)
+	var w=117 if e[2]==100 else (89 if e[5] else 65)
 	for k in range(140,int(a.distance_to(b))-95,95):
 		var p=a+t*k
 		var c=screen(p)
@@ -224,6 +224,7 @@ func details(id,pts,s,marks):
 			slab(traffic_light-Vector2(11,96),22,48,INK)
 			draw_circle(traffic_light-Vector2(0,85 if s.city.blocked(n)!="" else 59),7,RED if s.city.blocked(n)!="" else MINT)
 		var f=clampf((phase-1)/5,0,1)
+		if s.city.committed==n: f=0.0
 		if n%2: f=1-f
 		person(screen(p+across*lerpf(-w-13,w+13,f)),id,false,s.city.pedestrian(n),false)
 		if City.officer(n):
@@ -260,8 +261,8 @@ func carriage(car):
 	var p=screen(car.p)
 	if not Rect2(-220,-180,1400,930).has_point(p): return
 	var u=project(car.dir)*zoom
-	var v=project(car.dir.orthogonal())*zoom
-	var up=Vector2(0,-73*zoom)
+	var v=-project(car.dir.orthogonal())*zoom
+	var up=Vector2(0,-58*zoom)
 	var a=p-u*122+v*22
 	var b=p+u*122+v*22
 	var c=p+u*122-v*22
@@ -316,7 +317,8 @@ func district(s,brake):
 					q+=Vector2(sin(i*3.1+world_time)*96,0)
 					draw_line(q,q+Vector2(25,0),Color("689390"),2)
 	layers[1].sort_custom(func(a,b):return a[3].end.y<b[3].end.y)
-	for item in layers[1]: house(item[2],item[1],item[3])
+	for item in layers[1]:
+		if item[3].get_center().y>=cam.y: house(item[2],item[1],item[3])
 	for outline in [true,false]:
 		for item in layers[2]: road(item[1],item[2],outline)
 	for item in layers[3]:
@@ -325,6 +327,10 @@ func district(s,brake):
 		draw_polyline(rails,INK,24*zoom)
 		draw_polyline(rails,Color("99908b"),20*zoom)
 		draw_polyline(rails,ROAD,16*zoom)
+	# Draw façades over pavement with only a low roof in the foreground.
+	for item in layers[1]:
+		if item[3].get_center().y<cam.y:
+			house(item[2],item[1],item[3])
 	var marks={}
 	for item in layers[2]: details(item[1],item[2],s,marks)
 	var dest=screen(s.target())

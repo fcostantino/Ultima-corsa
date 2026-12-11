@@ -95,7 +95,7 @@ func press(id,p):
 			navigate()
 		elif s.leg==1:
 			for n in s.left:
-				if p.distance_to(map_pos(nav.points[s.BARS[n]]))<36:
+				if p.distance_to(map_pos(nav.points[s.BARS[n]]))<19:
 					s.selected = n
 					navigate()
 					change("ride")
@@ -311,7 +311,9 @@ func hud():
 	elif s.leg==2 and s.stage==0:
 		hint="Frena alla fermata di San Gottardo. Aspetta che il 3 apra le porte."
 	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club Tabacchi."
-	if s.city.waiting!="": hint=s.city.waiting
+	if (s.leg==1 or (s.leg==2 and s.stage in [0,4])) and s.city.b==s.goal() and s.city.distance-s.city.along<340:
+		hint="FRENA   /   Resta nel cerchio" if s.leg==1 or s.stage==4 else "Fermati qui e aspetta il tram 3"
+	elif s.city.waiting!="": hint=s.city.waiting
 	elif s.city.blocked(s.city.b)!="" and s.city.distance-s.city.along<450: hint="FRENA    /    "+s.city.blocked(s.city.b)
 	if s.leg==1 and s.balance<.35 and s.tip<=0: hint="Cassa instabile! Rallenta sotto i 17 km/h."
 	if hint!="":
