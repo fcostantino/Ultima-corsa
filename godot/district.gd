@@ -218,11 +218,11 @@ func details(id,pts,s,marks):
 			var q=p+across*k
 			draw_line(screen(q-dir*22),screen(q+dir*22),Color("b0a49b"),7*zoom)
 		var phase=s.city.phase(n)
-		var signal=screen(p+across*(w+2))
+		var traffic_light=screen(p+across*(w+2))
 		if Geo.NODES[n][2]==2:
-			draw_line(signal,signal-Vector2(0,72),INK,5)
-			slab(signal-Vector2(11,96),22,48,INK)
-			draw_circle(signal-Vector2(0,85 if s.city.blocked(n)!="" else 59),7,RED if s.city.blocked(n)!="" else MINT)
+			draw_line(traffic_light,traffic_light-Vector2(0,72),INK,5)
+			slab(traffic_light-Vector2(11,96),22,48,INK)
+			draw_circle(traffic_light-Vector2(0,85 if s.city.blocked(n)!="" else 59),7,RED if s.city.blocked(n)!="" else MINT)
 		var f=clampf((phase-1)/5,0,1)
 		if n%2: f=1-f
 		person(screen(p+across*lerpf(-w-13,w+13,f)),id,false,s.city.pedestrian(n),false)

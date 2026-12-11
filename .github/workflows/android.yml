@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   android:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.event.head_commit.message, 'Test build ')
     name: Build debug APK
     runs-on: ubuntu-latest
     container:
@@ -77,6 +78,7 @@ jobs:
           retention-days: 30
 
   play:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.event.head_commit.message, 'Test build ')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
