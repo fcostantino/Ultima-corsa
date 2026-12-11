@@ -9,7 +9,7 @@ const COURT = 47
 
 # Each block has two wings. A gold passage connects streets halfway along the block.
 static func vertical(i:int,j:int):
-	return (i+2*j)%3 != 1
+	return i==4 or (i+2*j)%3 != 1
 
 static func wings(i:int,j:int):
 	var origin = Vector2(i*X,j*Y)+Vector2.ONE*HALF
@@ -18,8 +18,15 @@ static func wings(i:int,j:int):
 	var wing = size-axis*(size.dot(axis)*.5+COURT)
 	return [Rect2(origin,wing),Rect2(origin+axis*(size.dot(axis)*.5+COURT),wing)]
 
-static func tram(t:float):
-	return Vector2(fposmod(6350+t*153,13700)-450,RAIL)
+static func tram(t:float,k:int=0):
+	return Vector2(fposmod(6350+t*153+k*13700.0/3,13700)-450,RAIL)
+
+static func closest(t:float,x:float):
+	var best = tram(t)
+	for k in [1,2]:
+		var candidate = tram(t,k)
+		if absf(candidate.x-x)<absf(best.x-x): best = candidate
+	return best
 
 static func resolve(b,t:float):
 	var crash = false
@@ -31,7 +38,7 @@ static func resolve(b,t:float):
 	var j = clampi(floori(b.p.y/Y),0,7)
 	for box in wings(i,j):
 		crash = eject(b,box.grow(16)) or crash
-	var car = tram(t)
+	var car = closest(t,b.p.x)
 	if absf(b.p.x-car.x)<136 and absf(b.p.y-car.y)<46:
 		var normal = Vector2.UP if b.p.y<=car.y else Vector2.DOWN
 		b.p.y = car.y+normal.y*46

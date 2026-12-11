@@ -9,7 +9,7 @@ const NOTES = [
 ]
 const STOPS = ["Colonne","Lavandai","Mercato","Cinema Corso"]
 const CAFES = ["Bar Elio","Club 33","Alba","Da Pina"]
-const ROUTE = [Vector2(4,4),Vector2(4,0),Vector2(10,7),Vector2(1,2)]
+const ROUTE = [Vector2(4.5,4),Vector2(4.5,0),Vector2(10,7),Vector2(1,2)]
 const BARS = [Vector2(0,8),Vector2(9,0),Vector2(10,8),Vector2(5,5)]
 const ENCORE = [Vector2(10,1),Vector2(3,8),Vector2(0,0),Vector2(6,4)]
 const SCALE = Vector2(1280,960)
@@ -38,7 +38,7 @@ var selected := 0
 var broken := 0
 var early := 0
 var delivered := 0
-var last_stop := Vector2.ZERO
+
 
 func _init():
 	bike.p = Vector2(640,3776)
@@ -46,10 +46,10 @@ func _init():
 	remaining = 5
 
 func target():
-	if leg==0: return ROUTE[stage]*SCALE
+	if leg==0: return ROUTE[stage]*SCALE + (Vector2(0,-70) if stage==0 else Vector2.ZERO)
 	if leg==1: return BARS[selected]*SCALE
-	if leg==2 and stage==0: return City.tram(elapsed)+Vector2(0,-74)
-	return ENCORE[clampi(stage-1,0,3)]*SCALE
+	if leg==2 and stage==0: return City.closest(elapsed,bike.p.x)+Vector2(0,-74)
+	return ENCORE[clampi(stage-1,0,3)]*SCALE + (Vector2(0,-72) if stage==4 else Vector2.ZERO)
 
 func label():
 	if leg==0: return STOPS[stage]
@@ -84,7 +84,7 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 	var matching = leg==2 and stage==0
 	var speed = bike.v.length()
 	# Cruise alongside the tram once the rider has matched its lane.
-	var tram = City.tram(elapsed)
+	var tram = City.closest(elapsed,bike.p.x)
 	var parallel = absf(bike.p.x-tram.x)<155 and absf(bike.p.y-tram.y)<111 and absf(bike.p.y-tram.y)>45
 	if matching and parallel and gas and not turbo and not brake and bike.nose.x>.8:
 		bike.v = bike.v.move_toward(Vector2(153,0),dt*420)
@@ -149,7 +149,7 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 		if sync>=5:
 			stage = 1
 			cue = 0
-			rush = 186
+			rush = 198
 			tell(NOTES[3],6)
 	else:
 		rush -= dt
