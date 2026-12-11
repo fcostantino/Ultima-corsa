@@ -6,6 +6,11 @@ on:
     paths:
       - 'godot/**'
       - '.github/workflows/android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,23 +22,46 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
+    env:
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+      ANDROID_HOME: /usr/lib/android-sdk
+      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /root/debug.keystore
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+      GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Configure Godot Android export
         run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot" godot/.godot/editor "$GITHUB_WORKSPACE/build"
-          mv /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/4.3.stable"
-          chmod -R a+rwX godot/.godot
-          sed -i 's|keystore/debug=""|keystore/debug="/root/debug.keystore"|; s|keystore/debug_user=""|keystore/debug_user="androiddebugkey"|; s|keystore/debug_password=""|keystore/debug_password="android"|' godot/export_presets.cfg
-      - name: Export Android APK
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-          ANDROID_HOME: /usr/lib/android-sdk
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /root/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
-        run: godot --headless --verbose --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
+          test -f godot/project.godot
+          test -f godot/main.tscn
+          test -f godot/export_presets.cfg
+          templates="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates"
+          settings="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
+          mkdir -p "$templates" "$settings" build
+          if [ ! -s "$templates/4.3.stable/android_debug.apk" ]; then
+            cp -R /root/.local/share/godot/export_templates/4.3.stable "$templates/"
+          fi
+          test -s "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
+            "$ANDROID_HOME" "$JAVA_HOME" > "$settings/editor_settings-4.3.tres"
+      - name: Import and test the game
+        run: |
+          godot --headless --path godot --editor --import 2>&1 | tee build/import.log
+          godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
+            exit 1
+          fi
+      - name: Export and verify Android APK
+        run: |
+          godot --headless --path godot --export-debug Android "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
+          test -s build/Ultima-Corsa.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose build/Ultima-Corsa.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
