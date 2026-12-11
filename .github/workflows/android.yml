@@ -17,24 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
-      options: --user 0:0
     steps:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Configure Godot Android export
-        env:
-          HOME: ${{ github.workspace }}/.godot-home
         run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable" "$HOME/.config/godot" godot/.godot/editor "$GITHUB_WORKSPACE/build"
-          cp -R /root/.local/share/godot/export_templates/4.3.stable/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
-          cp /root/debug.keystore "$HOME/debug.keystore"
-          godot --headless --editor --path godot --quit
-          awk -v key="$HOME/debug.keystore" '{ print } $0 == "[resource]" { print "export/android/java_sdk_path = \"/usr/lib/jvm/java-17-openjdk-amd64\""; print "export/android/android_sdk_path = \"/usr/lib/android-sdk\""; print "export/android/debug_keystore = \"" key "\""; print "export/android/debug_keystore_user = \"androiddebugkey\""; print "export/android/debug_keystore_pass = \"android\"" }' "$HOME/.config/godot/editor_settings-4.3.tres" > "$HOME/.config/godot/editor_settings-4.3.tmp"
-          mv "$HOME/.config/godot/editor_settings-4.3.tmp" "$HOME/.config/godot/editor_settings-4.3.tres"
-          chmod -R a+rwX godot/.godot
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config"
+          mv /root/.config/godot "$HOME/.config/godot"
+          mv /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/4.3.stable"
       - name: Export Android APK
-        env:
-          HOME: ${{ github.workspace }}/.godot-home
         run: godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
