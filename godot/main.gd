@@ -19,6 +19,20 @@ var clock = 0.0
 var fresh = false
 var config = ConfigFile.new()
 var manual = false
+var nav = preload("res://route.gd").new()
+var jacket = 0
+var lead = Vector2.ZERO
+var arrival = Vector2.ZERO
+
+func navigate():
+	arrival = s.target()
+	if s.leg==2 and s.stage==0:
+		arrival = Vector2(clampf(round(s.bike.p.x/1280)*1280,1280,11520),3766)
+		if absf(s.bike.p.y-3840)<105:
+			arrival = Vector2(minf(s.bike.p.x+590,12780),3766)
+			if s.bike.p.x>12050: arrival=Vector2(10240,3766)
+	nav.refresh(s.bike.p,arrival)
+	lead=nav.lead(s.bike.p,arrival)
 
 func _ready():
 	add_child(audio)
@@ -26,6 +40,7 @@ func _ready():
 	best = config.get_value("night","best",0.0)
 	bests = config.get_value("night","splits",[])
 	record = config.get_value("night","stars",0)
+	jacket = mini(record,config.get_value("night","jacket",0))
 	low = config.get_value("night","low",false)
 	if config.get_value("night","mute",false): audio.toggle()
 	Engine.max_fps = 30 if low else 60
@@ -37,6 +52,7 @@ func save():
 	config.set_value("night","stars",record)
 	config.set_value("night","mute",audio.muted)
 	config.set_value("night","low",low)
+	config.set_value("night","jacket",jacket)
 	if not manual: config.save("user://ticinese.cfg")
 
 func change(next):
@@ -50,6 +66,7 @@ func change(next):
 func start():
 	s = Shift.new()
 	change("ride")
+	navigate()
 	cam = s.bike.p+Vector2(100,0)
 	zoom = 1
 	audio.cues[0].play()
@@ -68,10 +85,15 @@ func press(id,p):
 			change("map")
 		else: fingers[id] = p
 	elif mode=="map" and p.x<680:
-		if s.leg==1:
+		if p.y>477 and p.x>384:
+			nav.safe = not nav.safe
+			nav.key = Vector2i(-1,-1)
+			navigate()
+		elif s.leg==1:
 			for n in s.left:
 				if p.distance_to(map_pos(s.BARS[n]*s.SCALE))<36:
 					s.selected = n
+					navigate()
 					change("ride")
 	elif p.x>684 and mode=="map":
 		if p.y>409: change("menu")
@@ -83,6 +105,9 @@ func press(id,p):
 		elif p.y>158:
 			audio.toggle()
 			save()
+	elif mode=="menu" and p.x>510 and p.y>342:
+		jacket=(jacket+1)%(record+1)
+		save()
 	elif mode in ["menu","end"] and p.y>335: start()
 
 func _input(e):
@@ -138,6 +163,8 @@ func _physics_process(dt):
 
 func _process(dt):
 	clock+=dt
+	if mode=="ride": navigate()
+	coat = [GOLD,MINT,RED,PAPER][jacket]
 	audio.mix(s.bike,mode=="ride")
 	queue_redraw()
 
@@ -169,6 +196,10 @@ func map_view():
 			for box in City.wings(i,j):
 				draw_rect(Rect2(map_pos(box.position),box.size*.045),Color("474254"))
 	draw_line(map_pos(Vector2(0,3840)),map_pos(Vector2(12800,3840)),GOLD,3)
+	if nav.path.size()>1:
+		var track = PackedVector2Array()
+		for pt in nav.path: track.append(map_pos(pt))
+		draw_polyline(track,Color("90ead6cc"),3,true)
 	for k in 3: draw_circle(map_pos(City.tram(s.elapsed,k)),6,GOLD)
 	if s.leg==1:
 		for n in s.left:
@@ -181,7 +212,8 @@ func map_view():
 			draw_circle(map_pos(stops[i]*s.SCALE),6,Color("ac9982"))
 	draw_arc(map_pos(s.target()),15,0,TAU,36,MINT,4)
 	draw_circle(map_pos(s.bike.p),8,RED)
-	label_at(Vector2(49,501),"Tocca un bar verde per sceglierlo." if s.leg==1 else "Rosso  /  tu       Verde  /  meta       Oro  /  linea 15",17)
+	label_at(Vector2(49,507),"Tocca un bar per sceglierlo" if s.leg==1 else "Rosso  /  tu      Verde  /  meta",17)
+	button(Vector2(399,473),247,"Via larga" if nav.safe else "Via breve",MINT)
 	label_at(Vector2(699,66),"IN PAUSA",20,GOLD)
 	label_at(Vector2(699,112),s.label(),23)
 	button(Vector2(698,166),224,"Audio   "+("OFF" if audio.muted else "ON"),PAPER)
@@ -195,10 +227,14 @@ func intro():
 	label_at(Vector2(75,93),"MILANO    /    TICINESE      •      23:47",17,GOLD)
 	title(Vector2(72,181),"ULTIMA",72)
 	title(Vector2(72,252),"CORSA",72,GOLD)
-	label_at(Vector2(77,303),"Tre clienti. Una notte sul quindici.",19)
-	label_at(Vector2(77,345),("Record   "+stamp(best)+"     •     %d / 3 stelle"%record) if best else "10–15 minuti    /    Guida libera",17,MINT)
+	label_at(Vector2(77,303),"Tre clienti. Una notte a Milano.",19)
+	label_at(Vector2(77,345),("Record   "+stamp(best)+"     •     %d / 3 stelle"%record) if best else "Un turno    /    10–15 minuti",17,MINT)
 	button(Vector2(75,391),350,"In strada    →")
 	label_at(Vector2(76,471),"Due pollici   •   direzione a sinistra, gas a destra",14)
+
+card(553,390,350,76,Color("191d32ed"))
+	label_at(Vector2(728,420),["Giacca miele","Giacca menta","Giacca corallo","Giacca crema"][jacket],19,coat,true)
+	label_at(Vector2(728,448),"Tocca per cambiare colore" if record else "Una stella sblocca il primo colore",15,PAPER,true)
 
 func end_view():
 	slab(Vector2.ZERO,960,540,Color("161a2bf9"))
@@ -233,12 +269,12 @@ func hud():
 	var status = ["Rulli  %d/3    •    Passa veloce"%s.stage,"Tazze  %d/4    •    Frena e resta 1,2 s"%s.delivered,("Affianca il 15   %.1f / 5 s"%s.sync if s.stage==0 else "Club   "+stamp(maxf(s.rush,0)))][s.leg]
 	card(333,17,418,59,INK)
 	label_at(Vector2(542,47),status,18,PAPER,true)
-	var ratio = [float(s.stage+1)/4,s.balance,s.sync/5 if s.stage==0 else maxf(s.rush/198,0)][s.leg]
+	var ratio = [float(s.stage)/3,s.balance,s.sync/5 if s.stage==0 else maxf(s.rush/198,0)][s.leg]
 	slab(Vector2(351,58),380,5,Color("4d4856"))
-	slab(Vector2(351,58),380*ratio,5,MINT if ratio>.3 else RED)
-	var dir = project(s.target()-b.p).normalized()
+	slab(Vector2(351,58),380*ratio,5,MINT if ratio>.3 or s.leg==0 else RED)
+	var dir = project(lead-b.p).normalized()
 	var pos = screen(b.p)+dir*91
-	if b.p.distance_to(s.target())>120:
+	if b.p.distance_to(arrival)>120:
 		var side = dir.orthogonal()
 		poly([pos+dir*16,pos-dir*9+side*12,pos-dir*4,pos-dir*9-side*12],MINT)
 	if s.hold>0: draw_arc(screen(b.p),45,0,TAU*s.hold/1.2,40,MINT,6)
@@ -254,8 +290,8 @@ func hud():
 	if s.remaining>0: hint=s.message
 	elif s.elapsed<12: hint="Indica la direzione col pollice sinistro. Tieni GAS a destra."
 	elif s.elapsed<19: hint="Scorri dal gas al turbo. Le doppie frecce indicano i cortili."
-	elif s.leg==1 and s.delivered==0: hint="Tocca MAP per scegliere. Turbo e curve strette scuotono la cassa."
-	elif s.leg==2 and s.stage==0: hint="Sui lati dei binari, tieni GAS verso destra accanto al tram."
+	elif s.leg==1 and s.delivered==0: hint="MAP per scegliere il bar. Evita il turbo e le curve strette."
+	elif s.leg==2 and s.stage==0: hint="Aspetta sul lato dei binari. GAS verso destra quando arriva il 15."
 	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club 15."
 	if hint!="":
 		card(186,101,588,40,Color("191d32ee"))
@@ -265,6 +301,9 @@ func _draw():
 	if mode=="map": map_view()
 	elif mode=="end": end_view()
 	else:
+		if mode=="menu":
+			cam=s.bike.p+Vector2(-190,-34)
+			zoom=1.42
 		district(s,brake)
 		if mode=="menu": intro()
 		else: hud()

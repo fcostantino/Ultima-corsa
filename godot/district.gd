@@ -9,6 +9,8 @@ const ROAD = Color("38394b")
 const NAMES = ["PANIFICIO","LAVANDERIA","BAR BASSO","VINILI","FIORI","CINEMA","TRATTORIA","CAFFÈ","EDICOLA","JAZZ"]
 const WALLS = ["9b554a","c37655","a96554","88717a","bc805b","647478"]
 const ROOFS = ["533c4a","683f49","714649","444054","65434c","394252"]
+var world_time = 0.0
+var coat = GOLD
 var cam := Vector2.ZERO
 var zoom := 1.0
 var mid = Vector2(480,262)
@@ -89,6 +91,8 @@ func building(box:Rect2,n:int):
 	var h = (72+n%4*9)*zoom
 	var up = Vector2(0,-h)
 	var wall = Color(WALLS[n%6])
+	if box.position.y>5600: wall=wall.lerp(Color("468287"),.37)
+	if box.position.y<1800: wall=wall.lerp(Color("da7845"),.32)
 	var roof = Color(ROOFS[n%6])
 	plane(box.grow(11),0,Color("796969"))
 	plane(box,0,INK)
@@ -101,7 +105,7 @@ func building(box:Rect2,n:int):
 	draw_line(a+up,p+up,wall.lightened(.12),3)
 	draw_line(p+up,b+up,wall.lightened(.26),4)
 	draw_line(p+up*.88,b+up*.88,wall.darkened(.32),4)
-	if b.y+up.y>555: return
+	
 	# Terracotta tiles, chimneys and skylights.
 	for k in range(14,int(box.size.y),23):
 		var v = a+up+project(Vector2(0,k))*zoom
@@ -113,6 +117,7 @@ func building(box:Rect2,n:int):
 				slab(c,24,9,INK)
 				slab(c-Vector2(0,18),16,23,wall.darkened(.25))
 				slab(c-Vector2(3,20),22,6,Color("312835"))
+	terrace(a+up,u,box,n)
 	for k in range(36,int(box.size.y)-25,64):
 		var v = a+project(Vector2(0,k))*zoom
 		if v.x< -20 or v.x>980 or v.y<0 or v.y>650: continue
@@ -127,7 +132,7 @@ func building(box:Rect2,n:int):
 			slab(c+up*.67+Vector2(3,0),18,-up.y*.25,GOLD)
 			draw_line(c+up*.7+Vector2(12,0),c+up*.37+Vector2(12,0),wall,2)
 		draw_line(c+up*.32-Vector2(5,0),c+up*.32+Vector2(29,0),wall.darkened(.45),4)
-	if -up.y>56:
+	if -up.y>56 and n!=34:
 		for k in range(100,int(u.x)-60,295):
 			var c = p+Vector2(k,0)
 			slab(c-Vector2(59,46),118,47,INK)
@@ -200,9 +205,9 @@ func rider(b,skid):
 			draw_line(q,q-f*30,GOLD,3,true)
 	for j in [-1,1]:
 		draw_line(head+Vector2(0,9),c+f*14+side*12*j,INK,9,true)
-		draw_line(head+Vector2(0,9),c+f*14+side*12*j,GOLD,5,true)
+		draw_line(head+Vector2(0,9),c+f*14+side*12*j,coat,5,true)
 	draw_circle(head+Vector2(0,11),13,INK)
-	draw_circle(head+Vector2(0,11),10,GOLD)
+	draw_circle(head+Vector2(0,11),10,coat)
 	var bag = c-f*14-Vector2(0,9)
 	slab(bag-Vector2(11,10),22,20,INK)
 	slab(bag-Vector2(9,8),18,16,Color("459c91"))
@@ -215,6 +220,8 @@ func rider(b,skid):
 func district(s,brake):
 	slab(Vector2.ZERO,960,540,Color("202a3e"))
 	plane(Rect2(-112,-112,13024,7904),0,ROAD)
+	world_time=s.elapsed
+	canal()
 	var x = floori(cam.x/1280)
 	var y = floori(cam.y/960)
 	for j in range(maxi(y-1,0),mini(y+2,9)):
@@ -283,3 +290,70 @@ func landmarks(i,j,o):
 				draw_circle(c+Vector2(-58+13*m,-39),7,PAPER if m%2 else RED)
 			for m in 4:
 				slab(c+Vector2(-59+m*30,-23),28,20,[GOLD,RED,MINT,RED][m])
+
+func terrace(a,u,box,n):
+	var height = box.size.y
+	if n%3!=1:
+		var yard = box.grow(-87)
+		yard.position.y+=10
+		yard.size.y-=24
+		var start = a+project(Vector2(87,97))*zoom
+		var w = Vector2(yard.size.x*zoom,0)
+		var v = project(Vector2(0,yard.size.y))*zoom
+		poly([start,start+w,start+w+v,start+v],Color("27283b"))
+		var down = Vector2(0,32)
+		poly([start,start+w,start+w+down,start+down],Color("754a48"))
+		for i in range(16,int(w.x)-10,32):
+			var c = start+Vector2(i,6)
+			slab(c,12,20,INK)
+			if (i+n)%3==1: slab(c+Vector2(2,2),8,16,GOLD)
+		draw_line(start+Vector2(0,24),start+w+Vector2(0,24),INK,3)
+		for k in range(65,int(yard.size.y)-20,100):
+			var c = start+project(Vector2(46,k))*zoom
+			if c.y>590 or c.y< -40: continue
+			if k==65 and n%2==0:
+				draw_line(c,c+w*.52,PAPER,1)
+				for m in 5:
+					var pt = c+w*.10*m
+					slab(pt,16,15+m%3*4,[RED,PAPER,Color("628e98")][m%3])
+			else:
+				for m in range(0,int(w.x)-54,108):
+					var pt = c+Vector2(m,0)
+					oval(pt,35,16,INK)
+					draw_circle(pt-Vector2(0,9),23,Color("254149"))
+					draw_circle(pt-Vector2(5,16),18,Color("405d53"))
+					draw_circle(pt-Vector2(8,21),11,Color("64734f"))
+		draw_line(start+v,start+w+v,Color("a56552"),4)
+	else:
+		var ridge = a+project(Vector2(0,height*.48))*zoom
+		poly([a,a+u,ridge+u,ridge],Color("19172c46"))
+		draw_line(ridge,ridge+u,Color("955054"),6)
+		for m in range(87,int(u.x)-86,155):
+			var c = ridge+Vector2(m,27)
+			poly([c,c+Vector2(48,0),c+Vector2(61,28),c+Vector2(13,28)],INK)
+			for l in [0,1]:
+				var p = c+Vector2(5+l*21,3)
+				poly([p,p+Vector2(17,0),p+Vector2(27,21),p+Vector2(10,21)],Color("667083") if (n+m)%2 else Color("da925f"))
+			if m%3==0:
+				draw_line(c,c+Vector2(0,-81),INK,2)
+				for k in 3: draw_line(c+Vector2(-18,-74+k*10),c+Vector2(18,-77+k*10),INK,2)
+
+func canal():
+	if cam.y<6930: return
+	for i in range(maxi(0,floori(cam.x/320)-3),mini(41,floori(cam.x/320)+4)):
+		var c = screen(Vector2(i*320,7782))
+		var dx = Vector2(320*zoom,0)
+		var v = project(Vector2(0,840))*zoom
+		poly([c,c+dx,c+dx+v,c+v],Color("203947"))
+		draw_line(c,c+dx,Color("b4765c"),13)
+		draw_line(c+Vector2(0,11),c+dx+Vector2(0,11),INK,9)
+		for k in range(0,320,64):
+			var p = c+Vector2(k*zoom,0)
+			draw_line(p,p-Vector2(0,24),INK,6)
+			draw_line(p-Vector2(0,22),p+Vector2(64*zoom,-22),INK,3)
+		for k in 35:
+			var p = c+Vector2((k*57)%311+sin(world_time*2+k)*6,23+k*8)*zoom
+			draw_line(p,p+Vector2(38,0),Color("386173"),2)
+			if i%2: 
+				var q = c+Vector2(66+sin(world_time*3+k)*12+k*2,20+k*6)*zoom
+				draw_line(q,q+Vector2(18+k%5*4,0),Color("ffad5680"),3)

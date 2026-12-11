@@ -8,16 +8,30 @@ func _initialize():
 	game.manual = true
 	root.add_child(game)
 
+# Cut out long straights by driving through them between takes. No state edits.
+func drive(dt):
+	if game.mode!="ride": return
+	var a = pilot.next(game.s)
+	game.aim=a[0]
+	game.gas=a[1]
+	game.brake=a[2]
+	game.turbo=game.s.elapsed>1 and game.s.elapsed<3.8
+	game.advance(dt)
+
 func _physics_process(dt):
-	if frame==48: game.start()
-	if frame>=48:
-		var a = pilot.next(game.s)
-		game.aim=a[0]
-		game.gas=a[1]
-		game.brake=a[2]
-		game.turbo=frame>93 and frame<264
-		game.advance(dt)
-	if frame in [24,212,700,1430]:
+	if frame==84: game.start()
+	if frame in [468,906,1284,1710]:
+		for i in 66000:
+			var s = game.s
+			if game.mode!="ride": break
+			if frame==468 and s.bike.p.distance_to(s.target())<715: break
+			if frame==906 and s.leg==1 and s.bike.p.distance_to(s.target())<620: break
+			if frame==1284 and s.leg==2 and s.sync>0: break
+			if frame==1710 and s.leg==2 and s.stage==4 and s.bike.p.distance_to(s.target())<640: break
+			drive(dt)
+		print("TAKE ",frame," ",game.s.elapsed," ",game.s.leg," ",game.s.stage," ",game.s.bike.p)
+	drive(dt)
+	if frame in [24,212,700,1064,1430,2036]:
 		RenderingServer.frame_post_draw.connect(snap.bind(frame),CONNECT_ONE_SHOT)
 	frame+=1
 	return false

@@ -86,7 +86,8 @@ jobs:
           timeout 60 ./engine --headless --path godot --script res://tests/smoke.gd 2>&1 | tee smoke.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load' import.log smoke.log || exit 1
           which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
-          xvfb-run -a ./engine --path godot --resolution 960x540 --write-movie "$PWD/ride.avi" --fixed-fps 30 --quit-after 750 --script res://tests/ride.gd 2>&1 | tee ride.log
+          xvfb-run -a ./engine --path godot --resolution 960x540 --write-movie "$PWD/ride.avi" --fixed-fps 30 --quit-after 1080 --script res://tests/ride.gd 2>&1 | tee ride.log
+          grep -q 'TAKE 1710 .* 2 4 ' ride.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' ride.log; then exit 1; fi
           ffmpeg -loglevel error -i ride.avi -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart -c:a aac Ticinese.mp4
           ffprobe -v error -show_entries stream=codec_name,duration Ticinese.mp4
