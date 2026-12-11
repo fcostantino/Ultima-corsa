@@ -220,6 +220,9 @@ func district(s,brake):
 	for j in range(maxi(y-1,0),mini(y+2,9)):
 		for i in range(maxi(x-1,0),mini(x+2,11)):
 			street(i,j)
+	for j in range(maxi(y-1,0),mini(y+2,9)):
+		for i in range(maxi(x-1,0),mini(x+2,11)):
+			landmarks(i,j,Vector2(i*1280,j*960))
 	var dest = screen(s.target())
 	if dest.distance_to(mid)<670:
 		halo(dest,110,MINT)
@@ -232,3 +235,51 @@ func district(s,brake):
 	rider(s.bike,brake)
 	if s.bike.impact>0:
 		draw_arc(screen(s.bike.p),60-30*s.bike.impact,0,TAU,30,Color(RED,s.bike.impact),3)
+
+func landmarks(i,j,o):
+	# Roman colonnade, ticket booth, old tram shelter and striped market stalls.
+	var p = screen(o+Vector2(120,-115))
+	if j==4 and i==4:
+		for k in 13:
+			var c = p+Vector2(34*k,0)*zoom
+			if c.x< -40 or c.x>1000: continue
+			oval(c,20,5,INK)
+			slab(c-Vector2(11,12),22,12,Color("957062"))
+			slab(c-Vector2(8,88),16,79,Color("ca9c72"))
+			slab(c-Vector2(7,87),4,76,PAPER)
+			slab(c-Vector2(14,94),28,8,Color("eabf91"))
+			slab(c-Vector2(18,106),36,12,Color("886354"))
+			slab(c-Vector2(18,109),36,4,PAPER)
+			if k%2==0: halo(c,49,GOLD)
+	if j==4 and i%2==0:
+		var c = screen(o+Vector2(265,110))
+		if c.x> -120 and c.x<1080:
+			slab(c-Vector2(67,70),134,70,Color("234043cb"))
+			slab(c-Vector2(72,75),144,7,MINT)
+			for k in [-64,-24,24,64]: slab(c+Vector2(k,-70),4,70,INK)
+			slab(c-Vector2(44,25),88,9,Color("c38258"))
+			slab(c+Vector2(85,-100),5,100,INK)
+			slab(c+Vector2(68,-112),39,31,GOLD)
+			label_at(c+Vector2(78,-90),"15",19,INK)
+			halo(c+Vector2(0,-63),76,GOLD)
+	if (j==2 and i==1) or (j==4 and i==6):
+		var c = p+Vector2(34,0)
+		slab(c-Vector2(61,132),176,126,Color("712d3f"))
+		for k in 3:
+			slab(c+Vector2(-50+k*53,-68),45,67,INK)
+			slab(c+Vector2(-45+k*53,-60),35,45,Color("e79951"))
+		slab(c-Vector2(76,115),205,50,INK)
+		label_at(c+Vector2(26,-80),"C I N E M A" if j==2 else "C L U B   1 5",25,GOLD,true)
+		for k in 17:
+			for h in [-111,-69]:
+				draw_circle(c+Vector2(-69+k*12,h),2.6,PAPER)
+		halo(c,89,RED)
+	if j==7 and i==10:
+		for k in 5:
+			var c = screen(o+Vector2(-212-147*k,-120))
+			slab(c-Vector2(64,59),128,59,INK)
+			for m in 10:
+				slab(c+Vector2(-65+13*m,-68),13,29,PAPER if m%2 else RED)
+				draw_circle(c+Vector2(-58+13*m,-39),7,PAPER if m%2 else RED)
+			for m in 4:
+				slab(c+Vector2(-59+m*30,-23),28,20,[GOLD,RED,MINT,RED][m])

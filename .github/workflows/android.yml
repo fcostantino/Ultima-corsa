@@ -94,3 +94,48 @@ jobs:
         with:
           name: Gameplay
           path: Ticinese.mp4
+
+  android-boot:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ultima-Corsa-Android
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install ARM64 APK and launch via translation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_3
+          disable-animations: true
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install Ultima-Corsa.apk
+            adb logcat -c
+            adb shell monkey -p com.fcostantino.ultimacorsa -c android.intent.category.LAUNCHER 1
+            sleep 18
+            adb logcat -d | grep -Ei 'Godot Engine|SCRIPT ERROR|FATAL EXCEPTION|Fatal signal|Vulkan|OpenGL Renderer' | tail -30
+            adb shell pidof com.fcostantino.ultimacorsa
+            adb exec-out screencap -p > menu.png
+            adb shell input tap 530 861
+            sleep 3
+            adb exec-out screencap -p > street.png
+            adb shell pidof com.fcostantino.ultimacorsa
+      - name: Inspect emulator screens
+        run: |
+          for f in menu street; do
+            convert "$f.png" -resize 680x380 "$f.jpg"
+            echo "DROID$f $(base64 -w0 "$f.jpg")"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-screen
+          path: '*.png'
