@@ -20,25 +20,23 @@ var fresh = false
 var reported = false
 var config = ConfigFile.new()
 var manual = false
-var nav = preload("res://route.gd").new()
+var nav = s.nav
 var jacket = 0
 var lead = Vector2.ZERO
 var arrival = Vector2.ZERO
 
 func navigate():
-	arrival = s.target()
-	if s.leg==2 and s.stage==0:
-		arrival = Vector2(clampf(round(s.bike.p.x/1280)*1280,1280,11520),3766)
-		if absf(s.bike.p.y-3840)<105:
-			arrival = Vector2(minf(s.bike.p.x+590,12780),3766)
-			if s.bike.p.x>12050: arrival=Vector2(10240,3766)
-	nav.refresh(s.bike.p,arrival)
-	lead=nav.lead(s.bike.p,arrival)
+	nav=s.nav
+	s.refresh()
+	arrival=s.target()
+	lead=s.bike.p+s.city.heading*260
+	if nav.path.size()>1 and s.city.distance-s.city.along<340:
+		lead=s.bike.p+nav.path[0].direction_to(nav.path[1])*200
 
 func _ready():
 	add_child(audio)
 	if OS.is_debug_build(): RenderingServer.frame_post_draw.connect(boot_report,CONNECT_ONE_SHOT)
-	config.load("user://ticinese.cfg")
+	config.load("user://ticinese_real.cfg")
 	best = config.get_value("night","best",0.0)
 	bests = config.get_value("night","splits",[])
 	record = config.get_value("night","stars",0)
@@ -58,7 +56,7 @@ func save():
 	config.set_value("night","mute",audio.muted)
 	config.set_value("night","low",low)
 	config.set_value("night","jacket",jacket)
-	if not manual: config.save("user://ticinese.cfg")
+	if not manual: config.save("user://ticinese_real.cfg")
 
 func change(next):
 	fingers.clear()
@@ -93,11 +91,11 @@ func press(id,p):
 	elif mode=="map" and p.x<680:
 		if p.y>477 and p.x>384:
 			nav.safe = not nav.safe
-			nav.key = Vector2i(-1,-1)
+			nav.last=-1
 			navigate()
 		elif s.leg==1:
 			for n in s.left:
-				if p.distance_to(map_pos(s.BARS[n]*s.SCALE))<36:
+				if p.distance_to(map_pos(nav.points[s.BARS[n]]))<36:
 					s.selected = n
 					navigate()
 					change("ride")
@@ -199,32 +197,33 @@ func button(p,w,t,c=GOLD):
 	label_at(p+Vector2(w*.5,34),t,19,INK,true)
 
 func map_pos(p):
-	return Vector2(55,91)+p*.045
+	return Vector2(198,60)+p.rotated(-Graph.ANGLE)*.012
 
 func map_view():
 	slab(Vector2.ZERO,960,540,Color("161a2bf9"))
-	title(Vector2(48,53),"TICINESE    /    "+stamp(s.elapsed),26)
-	for i in 10:
-		for j in 8:
-			for box in City.wings(i,j):
-				draw_rect(Rect2(map_pos(box.position),box.size*.045),Color("474254"))
-	draw_line(map_pos(Vector2(0,3840)),map_pos(Vector2(12800,3840)),GOLD,3)
-	if nav.path.size()>1:
-		var track = PackedVector2Array()
-		for pt in nav.path: track.append(map_pos(pt))
-		draw_polyline(track,Color("90ead6cc"),3,true)
-	for k in 3: draw_circle(map_pos(City.tram(s.elapsed,k)),6,GOLD)
+	title(Vector2(48,48),"TICINESE    /    "+stamp(s.elapsed),24)
+	for row in Geo.RIVERS:
+		var line=PackedVector2Array()
+		for p in geo_points(row,1): line.append(map_pos(p))
+		draw_polyline(line,Color("356480"),5)
+	if map_lines.is_empty():
+		for e in Geo.SEGS:
+			map_lines.append(map_pos(nav.points[e[0]]))
+			map_lines.append(map_pos(nav.points[e[1]]))
+	draw_multiline(map_lines,Color("646576"),2)
+	var track=PackedVector2Array([map_pos(s.bike.p)])
+	for pt in nav.path: track.append(map_pos(pt))
+	draw_polyline(track,MINT,4,true)
+	for car in s.city.trams: draw_circle(map_pos(car.p),4,GOLD)
 	if s.leg==1:
 		for n in s.left:
-			var p = map_pos(s.BARS[n]*s.SCALE)
-			draw_circle(p,11,MINT)
-			label_at(p+Vector2(-20,29),s.CAFES[n],14)
-	else:
-		var stops = s.ROUTE if s.leg==0 else s.ENCORE
-		for i in range(s.stage if s.leg==0 else maxi(0,s.stage-1),4):
-			draw_circle(map_pos(stops[i]*s.SCALE),6,Color("ac9982"))
-	draw_arc(map_pos(s.target()),15,0,TAU,36,MINT,4)
-	draw_circle(map_pos(s.bike.p),8,RED)
+			var p=map_pos(nav.points[s.BARS[n]])
+			draw_circle(p,7,MINT)
+			label_at(p+Vector2(-16,22 if n%2 else -14),s.CAFES[n],13)
+	draw_arc(map_pos(s.target()),12,0,TAU,36,MINT,3)
+	draw_circle(map_pos(s.bike.p),7,RED)
+	label_at(Vector2(27,428),"© OpenStreetMap contributors",12,PAPER)
+	label_at(Vector2(27,445),"openstreetmap.org/copyright   •   ODbL",12,PAPER)
 	label_at(Vector2(49,507),"Tocca un bar per sceglierlo" if s.leg==1 else "Rosso  /  tu      Verde  /  meta",17)
 	button(Vector2(399,473),247,"Via larga" if nav.safe else "Via breve",MINT)
 	label_at(Vector2(699,66),"IN PAUSA",20,GOLD)
@@ -245,6 +244,7 @@ func intro():
 	button(Vector2(75,391),350,"In strada    →")
 	label_at(Vector2(76,471),"Due pollici   •   direzione a sinistra, gas a destra",14)
 
+	label_at(Vector2(571,507),"© OpenStreetMap contributors   •   ODbL",14,PAPER)
 	card(553,390,350,76,Color("191d32ed"))
 	label_at(Vector2(728,420),["Giacca miele","Giacca menta","Giacca corallo","Giacca crema"][jacket],19,coat,true)
 	label_at(Vector2(728,448),"Tocca per cambiare colore" if record else "Una stella sblocca il primo colore",15,PAPER,true)
@@ -263,9 +263,9 @@ func end_view():
 		var y = 216+i*46
 		for k in 5:
 			label_at(Vector2([68,378,511,654,790][k],y),[s.TITLES[i],stamp(s.times[i]),stamp(s.idle[i]),str(s.hits[i]),stamp(bests[i])][k],20)
-	label_at(Vector2(68,363),"Passaggi veloci  %d/4       Cassa da legare  %d × 3 s       Club  %s" % [s.early,s.broken,"in tempo" if s.rush>=0 else "+%d s"%ceili(-s.rush)],18,MINT)
+	label_at(Vector2(68,363),"Passaggi puliti  %d/4       Cassa da legare  %d × 3 s       Club  %s" % [s.early,s.broken,"in tempo" if s.rush>=0 else "+%d s"%ceili(-s.rush)],18,MINT)
 	button(Vector2(66,413),347,"Riprova subito    →")
-	label_at(Vector2(452,438),"Cortili puliti   %d     •     +55%% turbo ciascuno" % s.cuts,17,GOLD)
+	label_at(Vector2(452,438),"Frenate assistite   %d     •     Urti tram   %d" % [s.city.interventions,s.city.tram_hits],17,GOLD)
 	label_at(Vector2(452,465),"Fermo = sotto 5 km/h, escluse le soste al bar",15)
 
 func dial(p,r,t,down,c):
@@ -280,10 +280,10 @@ func hud():
 	label_at(Vector2(42,74),s.label()+"   ·   %d m"%roundi(b.p.distance_to(s.target())/18),20)
 	card(776,17,160,59,INK)
 	label_at(Vector2(792,54),stamp(s.elapsed)+"   Ⅱ  MAP",17)
-	var status = ["Rulli  %d/3    •    Passa a 34 km/h"%s.stage,"Tazze  %d/4    •    Frena e resta 1,2 s"%s.delivered,("Affianca il 15   %.1f / 5 s"%s.sync if s.stage==0 else "Club   "+stamp(maxf(s.rush,0)))][s.leg]
+	var status = ["Rulli  %d/3    •    Guida pulito"%s.stage,"Tazze  %d/4    •    Frena e resta 1,2 s"%s.delivered,("Aspetta il 3   %.1f / 2 s"%s.sync if s.stage==0 else "Club   "+stamp(maxf(s.rush,0)))][s.leg]
 	card(333,17,418,59,INK)
 	label_at(Vector2(542,47),status,18,PAPER,true)
-	var ratio = [float(s.stage)/3,s.balance,s.sync/5 if s.stage==0 else maxf(s.rush/198,0)][s.leg]
+	var ratio = [float(s.stage)/3,s.balance,s.sync/2 if s.stage==0 else maxf(s.rush/112,0)][s.leg]
 	slab(Vector2(351,58),380,5,Color("4d4856"))
 	slab(Vector2(351,58),380*ratio,5,MINT if ratio>.3 or s.leg==0 else RED)
 	var dir = project(lead-b.p).normalized()
@@ -298,18 +298,21 @@ func hud():
 	dial(Vector2(855,448),64,"GAS",gas,GOLD)
 	dial(Vector2(855,315),49,"TURBO",turbo,MINT)
 	draw_arc(Vector2(855,315),56,-PI/2,-PI/2+TAU*b.charge,50,MINT,5)
-	card(386,466,188,47,INK)
-	label_at(Vector2(480,497),"%02d  km/h" % roundi(b.v.length()*.2),22,PAPER,true)
+	card(323,466,304,47,INK)
+	speed_sign(Vector2(355,489),s.city.limit,19)
+	label_at(Vector2(502,497),"%02d  km/h" % roundi(b.v.length()*.2),22,PAPER,true)
+	card(278,410,380,39,Color("191d32ec"))
+	label_at(Vector2(468,436),s.city.street,16,PAPER,true)
 	var hint = ""
 	if s.remaining>0: hint=s.message
-	elif s.elapsed<12: hint="Indica la direzione col pollice sinistro. Tieni GAS a destra."
-	elif s.elapsed<19: hint="Scorri dal gas al turbo. Le doppie frecce indicano i cortili."
+	elif s.elapsed<12: hint="Tieni GAS. Prima di un bivio indica la svolta col pollice sinistro."
+	elif s.elapsed<19: hint="Frena prima delle strisce. Il limitatore resta attivo anche col turbo."
 	elif s.leg==1 and s.delivered==0: hint="MAP per scegliere il bar. Evita il turbo e le curve strette."
 	elif s.leg==2 and s.stage==0:
-		if absf(b.p.y-3840)>120: hint="Raggiungi la linea oro. Aspetta il 15 a lato dei binari."
-		elif s.sync>0 and b.p.distance_to(s.target())<220: hint="Lea  /  Così! Tieni il gas, ti passo le chiavi dal finestrino."
-		else: hint="Aspetta a lato dei binari. Tieni GAS verso destra quando arriva il 15."
-	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club 15."
+		hint="Frena alla fermata di San Gottardo. Aspetta che il 3 apra le porte."
+	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club Tabacchi."
+	if s.city.waiting!="": hint=s.city.waiting
+	elif s.city.blocked(s.city.b)!="" and s.city.distance-s.city.along<450: hint="FRENA    /    "+s.city.blocked(s.city.b)
 	if s.leg==1 and s.balance<.35 and s.tip<=0: hint="Cassa instabile! Rallenta sotto i 17 km/h."
 	if hint!="":
 		card(161,101,638,40,Color("191d32ee"))

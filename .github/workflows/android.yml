@@ -55,6 +55,7 @@ jobs:
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
           godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/import.log; then exit 1; fi
+          godot --headless --path godot --script res://tests/traffic.gd
           timeout 90 godot --verbose --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
             exit 1
@@ -103,7 +104,7 @@ jobs:
           path: Ticinese.mp4
 
   android-boot:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.event.head_commit.message, 'Test build ')))
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 14

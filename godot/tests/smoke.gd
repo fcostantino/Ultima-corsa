@@ -51,7 +51,7 @@ func run():
 	for i in 66000:
 		if i%60==0:
 			g.navigate()
-			if g.nav.path.is_empty() or g.nav.path[-1]!=Vector2(g.nav.node(g.arrival))*g.nav.STEP:
+			if g.nav.path.is_empty() or g.nav.path[-1]!=g.arrival:
 				push_error("Route interrupted at "+str(g.s.bike.p))
 				quit(1)
 				return
@@ -63,7 +63,7 @@ func run():
 		g.advance(1.0/60)
 		if g.mode=="end": break
 	print("TURN ",g.s.times," stars ",g.s.stars," sync ",g.s.sync)
-	if g.mode!="end" or g.s.delivered!=4 or g.s.sync<5:
+	if g.mode!="end" or g.s.delivered!=4 or g.s.sync<2:
 		quit(1)
 		return
 	await process_frame
@@ -72,7 +72,9 @@ func run():
 		quit(1)
 		return
 	print("PASS route, launch, dual touch, drag, release, pause, missions and restart")
+	for voice in g.audio.get_children(): voice.stop()
+	await create_timer(.35).timeout
 	g.queue_free()
 	await process_frame
-	await process_frame
+	await create_timer(.25).timeout
 	quit(0)
