@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'rebuild/turno-porta-ticinese']
     paths:
       - 'godot/**'
       - '.github/workflows/android.yml'
@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   android:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.event.head_commit.message, 'Test build ')
     name: Build debug APK
     runs-on: ubuntu-latest
     container:
@@ -50,8 +51,14 @@ jobs:
             "$ANDROID_HOME" "$JAVA_HOME" > "$settings/editor_settings-4.3.tres"
       - name: Import and test the game
         run: |
+          godot --headless --path godot --script res://tests/bake.gd
+          test -s godot/voice2.res
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
-          godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
+          godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/import.log; then exit 1; fi
+          godot --headless --path godot --script res://tests/traffic.gd
+          timeout 45 godot --headless --path godot --script res://tests/circuit.gd
+          timeout 90 godot --verbose --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
             exit 1
           fi
@@ -59,6 +66,7 @@ jobs:
         run: |
           godot --headless --path godot --export-debug Android "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
           test -s build/Ultima-Corsa.apk
+          test "$(unzip -Z1 build/Ultima-Corsa.apk | cut -d/ -f1,2 | grep '^lib/' | sort -u)" = lib/arm64-v8a
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -n "$apksigner"
           "$apksigner" verify --verbose build/Ultima-Corsa.apk
@@ -69,3 +77,111 @@ jobs:
           path: build/Ultima-Corsa.apk
           if-no-files-found: error
           retention-days: 30
+
+  play:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.event.head_commit.message, 'Test build ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run deterministic tests and record the actual game
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o engine.zip
+          unzip -q engine.zip
+          mv Godot_v4.3-stable_linux.x86_64 engine
+          ./engine --headless --path godot --script res://tests/bake.gd
+          test -s godot/voice2.res
+          ./engine --headless --path godot --editor --import 2>&1 | tee import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log; then exit 1; fi
+          timeout 60 ./engine --headless --path godot --script res://tests/smoke.gd 2>&1 | tee smoke.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load' import.log smoke.log || exit 1
+          which ffmpeg || (sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq && sudo apt-get install -y ffmpeg)
+          xvfb-run -a ./engine --path godot --resolution 960x540 --write-movie "$PWD/ride.avi" --fixed-fps 30 --quit-after 1080 --script res://tests/ride.gd 2>&1 | tee ride.log
+          grep -q 'COACH_CONTACT .* speed 0' ride.log
+          grep -q 'TAKE 1710 .* 2 4 ' ride.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' ride.log; then exit 1; fi
+          ffmpeg -loglevel error -i ride.avi -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart -c:a aac Ticinese.mp4
+          ffprobe -v error -show_entries stream=codec_name,duration Ticinese.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gameplay
+          path: Ticinese.mp4
+
+  android-boot:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.event.head_commit.message, 'Test build ')))
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ultima-Corsa-Android
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install ARM64 APK and launch via translation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_3
+          disable-animations: true
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install Ultima-Corsa.apk
+            adb logcat -c
+            adb shell monkey -p com.fcostantino.ultimacorsa -c android.intent.category.LAUNCHER 1
+            for i in $(seq 1 45); do if adb logcat -d -s godot | grep -q TICINESE_MENU; then break; fi; sleep 2; done
+            sleep 3
+            adb logcat -d | grep -Ei 'Godot Engine|SCRIPT ERROR|FATAL EXCEPTION|Fatal signal|Vulkan|OpenGL Renderer' | tail -30
+            adb shell pidof com.fcostantino.ultimacorsa
+            adb exec-out screencap -p > menu.png
+            adb shell wm size
+            adb shell input tap 530 861
+            sleep 6
+            adb exec-out screencap -p > street.png
+            adb shell pidof com.fcostantino.ultimacorsa
+            adb shell input swipe 1760 892 1760 892 1800
+            adb exec-out screencap -p > drive.png
+            sleep 3
+            adb logcat -d -s godot | tee boot.log
+      - name: Inspect emulator screens
+        run: |
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq
+          sudo apt-get install -y imagemagick
+          for f in menu street drive; do
+            if command -v magick; then magick "$f.png" -resize 680x380 "$f.jpg"; else convert "$f.png" -resize 680x380 "$f.jpg"; fi
+            echo "DROID$f $(base64 -w0 "$f.jpg")"
+          done
+          grep TICINESE_MENU boot.log
+          grep TICINESE_RIDE boot.log
+          grep TICINESE_MOVING boot.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-screen
+          path: '*.png'
+
+  test-downloads:
+    needs: [android, play, android-boot]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rebuild/turno-porta-ticinese' && startsWith(github.event.head_commit.message, 'Test build ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ultima-Corsa-Android
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gameplay
+      - name: Publish versioned test links from the feature branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum Ultima-Corsa.apk Ticinese.mp4 | tee SHA256SUMS
+          tag="ticinese-${GITHUB_SHA:0:8}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Ticinese / $tag" --notes "0.3.0 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Dati © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'
