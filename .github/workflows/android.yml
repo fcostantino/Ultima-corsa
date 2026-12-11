@@ -25,6 +25,7 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot" godot/.godot/editor "$GITHUB_WORKSPACE/build"
           mv /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/4.3.stable"
           chmod -R a+rwX godot/.godot
+          sed -i 's|keystore/debug=""|keystore/debug="/root/debug.keystore"|; s|keystore/debug_user=""|keystore/debug_user="androiddebugkey"|; s|keystore/debug_password=""|keystore/debug_password="android"|' godot/export_presets.cfg
       - name: Export Android APK
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
@@ -32,7 +33,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /root/debug.keystore
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
-        run: godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
+        run: godot --headless --verbose --path godot --export-debug "Android" "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
