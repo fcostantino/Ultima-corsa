@@ -1,6 +1,19 @@
 extends SceneTree
 
 func _initialize():
+	var replay=preload("res://shift.gd").new()
+	var test_driver=preload("res://tests/pilot.gd").new()
+	for i in 66000:
+		var controls=test_driver.next(replay)
+		if replay.leg==0 and replay.elapsed>18.9 and replay.elapsed<23.3 and replay.city.tram_hits==0:
+			controls[0]=(replay.city.heading-replay.city.lane*.94).normalized()
+		replay.step(1.0/60,controls[0],controls[1],controls[2],replay.elapsed>1 and replay.elapsed<3.8)
+		if replay.cue==1: print("COACH_CONTACT ",replay.elapsed," ",replay.bike.v.length())
+		if replay.leg==3: break
+	print("RECOVERY ",replay.city.tram_hits," ",replay.leg," ",replay.elapsed)
+	if replay.city.tram_hits<1 or replay.leg!=3:
+		quit(1)
+		return
 	var s = preload("res://shift.gd").new()
 	var pilot = preload("res://tests/pilot.gd").new()
 	for i in 100000:

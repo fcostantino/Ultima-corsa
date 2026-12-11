@@ -154,6 +154,7 @@ func advance(dt):
 		reported=true
 		if OS.is_debug_build(): print("TICINESE_MOVING ",s.bike.p)
 	if s.cue>=0: audio.cues[s.cue].play()
+	if s.cue==1: s.tell("Tram 3   /   Contatto. Riparti nella corsia di destra.",2.0)
 	if s.bell: audio.bell.play()
 	cam = cam.lerp(s.bike.p+s.bike.v*.48,1-exp(-dt*5.6))
 	zoom = lerpf(zoom,1.03-.00046*s.bike.v.length(),1-exp(-dt*3))
