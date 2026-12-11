@@ -134,7 +134,11 @@ func controls():
 	for p in fingers.values():
 		if p.x<460:
 			var d = p-stick
-			if d.length()>13: aim = Vector2(d.x-.28*d.y/.65,d.y/.65).normalized()
+			if d.length()>13:
+				aim = Vector2(d.x-.28*d.y/.65,d.y/.65).normalized()
+				# Snap both upright and perspective-aligned thumb strokes.
+				if absf(aim.x)<.47: aim=Vector2(0,signf(aim.y))
+				elif absf(d.y)<absf(d.x)*.32: aim=Vector2(signf(d.x),0)
 		elif p.y>238:
 			if p.x<772: brake=true
 			elif p.y<377: turbo=true
@@ -232,7 +236,7 @@ func intro():
 	button(Vector2(75,391),350,"In strada    →")
 	label_at(Vector2(76,471),"Due pollici   •   direzione a sinistra, gas a destra",14)
 
-card(553,390,350,76,Color("191d32ed"))
+	card(553,390,350,76,Color("191d32ed"))
 	label_at(Vector2(728,420),["Giacca miele","Giacca menta","Giacca corallo","Giacca crema"][jacket],19,coat,true)
 	label_at(Vector2(728,448),"Tocca per cambiare colore" if record else "Una stella sblocca il primo colore",15,PAPER,true)
 
@@ -252,7 +256,8 @@ func end_view():
 			label_at(Vector2([68,378,511,654,790][k],y),[s.TITLES[i],stamp(s.times[i]),stamp(s.idle[i]),str(s.hits[i]),stamp(bests[i])][k],20)
 	label_at(Vector2(68,363),"Passaggi veloci  %d/4       Cassa da legare  %d × 3 s       Club  %s" % [s.early,s.broken,"in tempo" if s.rush>=0 else "+%d s"%ceili(-s.rush)],18,MINT)
 	button(Vector2(66,413),347,"Riprova subito    →")
-	label_at(Vector2(452,447),"Fermo = sotto 5 km/h, escluse le soste al bar",16)
+	label_at(Vector2(452,438),"Cortili puliti   %d     •     +55%% turbo ciascuno" % s.cuts,17,GOLD)
+	label_at(Vector2(452,465),"Fermo = sotto 5 km/h, escluse le soste al bar",15)
 
 func dial(p,r,t,down,c):
 	draw_circle(p,r,Color("171d30d9") if not down else c)
@@ -266,7 +271,7 @@ func hud():
 	label_at(Vector2(42,74),s.label()+"   ·   %d m"%roundi(b.p.distance_to(s.target())/18),20)
 	card(776,17,160,59,INK)
 	label_at(Vector2(792,54),stamp(s.elapsed)+"   Ⅱ  MAP",17)
-	var status = ["Rulli  %d/3    •    Passa veloce"%s.stage,"Tazze  %d/4    •    Frena e resta 1,2 s"%s.delivered,("Affianca il 15   %.1f / 5 s"%s.sync if s.stage==0 else "Club   "+stamp(maxf(s.rush,0)))][s.leg]
+	var status = ["Rulli  %d/3    •    Passa a 34 km/h"%s.stage,"Tazze  %d/4    •    Frena e resta 1,2 s"%s.delivered,("Affianca il 15   %.1f / 5 s"%s.sync if s.stage==0 else "Club   "+stamp(maxf(s.rush,0)))][s.leg]
 	card(333,17,418,59,INK)
 	label_at(Vector2(542,47),status,18,PAPER,true)
 	var ratio = [float(s.stage)/3,s.balance,s.sync/5 if s.stage==0 else maxf(s.rush/198,0)][s.leg]
@@ -293,6 +298,7 @@ func hud():
 	elif s.leg==1 and s.delivered==0: hint="MAP per scegliere il bar. Evita il turbo e le curve strette."
 	elif s.leg==2 and s.stage==0: hint="Aspetta sul lato dei binari. GAS verso destra quando arriva il 15."
 	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club 15."
+	if s.leg==1 and s.balance<.35 and s.tip<=0: hint="Cassa instabile! Rallenta sotto i 17 km/h."
 	if hint!="":
 		card(186,101,588,40,Color("191d32ee"))
 		label_at(Vector2(480,127),hint,16,PAPER,true)

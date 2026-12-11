@@ -70,3 +70,6 @@ func mix(b,active:bool):
 func toggle():
 	muted = not muted
 	AudioServer.set_bus_mute(0,muted)
+
+func _exit_tree():
+	for player in get_children(): player.stop()

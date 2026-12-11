@@ -40,10 +40,21 @@ func run():
 	touch(1,Vector2.ZERO,false)
 	g.pause_game()
 	await process_frame
+	touch(4,Vector2(490,500))
+	if not g.nav.safe or g.nav.path.size()<2:
+		quit(1)
+		return
+	touch(4,Vector2(490,500),false)
 	g.pause_game()
 	g.start()
 	var pilot = preload("res://tests/pilot.gd").new()
 	for i in 66000:
+		if i%60==0:
+			g.navigate()
+			if g.nav.path.is_empty() or g.nav.path[-1]!=Vector2(g.nav.node(g.arrival))*g.nav.STEP:
+				push_error("Route interrupted at "+str(g.s.bike.p))
+				quit(1)
+				return
 		var a = pilot.next(g.s)
 		g.aim=a[0]
 		g.gas=a[1]
@@ -60,5 +71,8 @@ func run():
 	if g.mode!="ride" or g.s.elapsed>0 or g.s.leg!=0 or not g.fingers.is_empty():
 		quit(1)
 		return
-	print("PASS launch, dual touch, drag, release, pause, missions and restart")
+	print("PASS route, launch, dual touch, drag, release, pause, missions and restart")
+	g.queue_free()
+	await process_frame
+	await process_frame
 	quit(0)

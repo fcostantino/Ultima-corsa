@@ -38,6 +38,9 @@ var selected := 0
 var broken := 0
 var early := 0
 var delivered := 0
+var cuts := 0
+var entered = null
+
 
 
 func _init():
@@ -79,6 +82,12 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 	cue = -1
 	elapsed += dt
 	remaining -= dt
+	if tip>0:
+		tip -= dt
+		bike.v = Vector2.ZERO
+		bike.boost = false
+		idle[leg]+=dt
+		return
 	var rail = absf(bike.p.y-City.RAIL)<25
 	var prev = bike.p
 	var matching = leg==2 and stage==0
@@ -91,6 +100,18 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 		gas = bike.v.length()<153
 	bike.step(dt,aim,gas,brake,turbo,rail)
 	var hit = City.resolve(bike,elapsed)
+	# Reward a full crossing, never simply dipping into a passage.
+	if City.alley(bike.p):
+		if entered==null: entered=bike.p
+		if hit: entered=bike.p
+	elif entered!=null:
+		if bike.p.distance_to(entered)>690 and speed>122:
+			cuts += 1
+			bike.charge = minf(1,bike.charge+.55)
+			bike.cooldown=0
+			cue = 0
+			if remaining<=0: tell("Cortile pulito    /    +55% turbo",1.7)
+		entered=null
 	var near = bike.p.distance_to(tram)<450
 	bell = near and not close
 	close = near
@@ -121,11 +142,8 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 			broken+=1
 			balance = 1
 			tip = 3
-			tell("Teo  /  Ferma la cassa! Perdi tre secondi per legarla.")
-		if tip>0:
-			tip -= dt
-			bike.v = Vector2.ZERO
-			return
+			tell("Teo  /  Ferma la cassa! Tre secondi per legarla.",3)
+		
 		for n in left:
 			if bike.p.distance_to(BARS[n]*SCALE)<100:
 				selected = n
