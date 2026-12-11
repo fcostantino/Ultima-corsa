@@ -1,0 +1,25 @@
+name: Extract Ticinese
+on:
+  push:
+    paths: ['.github/workflows/map.yml']
+permissions:
+  contents: read
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download public map
+        run: |
+          curl -fLsS --retry 2 --max-time 45 'https://api.openstreetmap.org/api/0.6/map?bbox=9.1687,45.4431,9.1879,45.4597' -o city.osm || curl -fLsS --max-time 100 --data-urlencode 'data=[out:xml][timeout:70];(way[highway](45.4431,9.1687,45.4597,9.1879);way[railway=tram](45.4431,9.1687,45.4597,9.1879);way[building](45.4431,9.1687,45.4597,9.1879);way[natural=water](45.4431,9.1687,45.4597,9.1879););(._;>;);out body;' 'https://overpass-api.de/api/interpreter' -o city.osm
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET,json
+          root=ET.parse("city.osm")
+          def tags(x):return {t.get('k'):t.get('v') for t in x.findall('tag')}
+          for n in root.findall("node"):
+              print("MAPN",n.get("id"),n.get('lat'),n.get('lon'),tags(n).get('highway','-'))
+          for w in root.findall("way"):
+              t=tags(w)
+              if not any(k in t for k in ('building','highway','railway','natural','waterway')):continue
+              keys='highway railway natural building waterway name oneway access vehicle motor_vehicle motorcycle maxspeed lanes bridge tunnel junction building:levels service'.split()
+              print("MAPW",json.dumps([{k:t[k] for k in keys if k in t},[int(x.get("ref")) for x in w.findall("nd")]],separators=(',',':')))
+          PY
