@@ -1,0 +1,16 @@
+name: Prova su strada
+on:
+  push:
+    branches: ['rebuild/turno-porta-ticinese']
+permissions:
+  contents: read
+jobs:
+  circuit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o engine.zip
+          unzip -q engine.zip
+          mv Godot_v4.3-stable_linux.x86_64 engine
+          timeout 45 ./engine --headless --path godot --script res://tests/circuit.gd
