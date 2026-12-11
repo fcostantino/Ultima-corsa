@@ -13,4 +13,5 @@ jobs:
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o engine.zip
           unzip -q engine.zip
           mv Godot_v4.3-stable_linux.x86_64 engine
+          timeout 30 ./engine --headless --path godot --script res://tests/traffic.gd
           timeout 45 ./engine --headless --path godot --script res://tests/circuit.gd

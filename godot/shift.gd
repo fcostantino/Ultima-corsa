@@ -8,9 +8,9 @@ const NOTES = [
 	"Lea  /  Hai le chiavi. Il fonico ti aspetta per le prove."
 ]
 const STOPS = ["Bertacchi","San Gottardo","Via Pavia","Cinema Sforza"]
-const CAFES = ["Gorizia","Darsena","Conca","XXIV Maggio"]
+const CAFES = ["Gorizia","Darsena","Lagrange","XXIV Maggio"]
 const ROUTE = [867,51,744,48]
-const BARS = [780,1024,100,936]
+const BARS = [780,1024,51,936]
 const ENCORE = [868,515,832,836]
 var city=City.new()
 var nav=city.nav

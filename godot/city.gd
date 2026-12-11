@@ -9,16 +9,16 @@ var a = 925
 var b = 926
 var along = 0.0
 var lateral = 0.0
-var active = []
+
 var trams = []
 var track = Curve2D.new()
 var platform = 0.0
 var limit = 30
 var waiting = ""
-var yielding = 0.0
+
 var interventions = 0
 var tram_hits = 0
-var contacts = 0
+
 var crossed = 0
 var last_block = -1
 var side = 0.0
@@ -148,7 +148,7 @@ func step(bike,dt,aim,gas,brake,turbo):
 	var rail=street=="Corso San Gottardo"
 	var remain=distance-along
 	var steer=aim.dot(lane)
-	var wanted=side
+	var wanted=side if rail else side*minf(1,remain/180)
 	# Follow the street tangent, allowing lateral positioning before a turn.
 	if aim.dot(heading)>.45 and remain>150: wanted+=steer*(78 if rail else 35)
 	var dir=(heading+lane*clampf((wanted-lateral)/70,-.7,.7)).normalized()
@@ -163,6 +163,8 @@ func step(bike,dt,aim,gas,brake,turbo):
 			last_block=b
 	# Anticipate lower speed limits and tight bends on the following street.
 	var next=nav.choose(a,b,aim)
+	if aim!=Vector2.ZERO and nav.path.size()>1 and aim.dot(nav.path[0].direction_to(nav.path[1]))>.84:
+		next=nav.via[b]
 	var cap=float(limit)*5
 	if next>=0:
 		var out=nav.points[b].direction_to(nav.points[next])
@@ -191,6 +193,15 @@ func step(bike,dt,aim,gas,brake,turbo):
 			tram_hits+=1
 		return hard
 	if along>=distance and next>=0:
+		var incoming=heading
+		var future=nav.points[b].direction_to(nav.points[next])
+		if incoming.dot(future)<.8:
+			for car in trams:
+				if car.p.distance_to(nav.points[b])<190:
+					along=distance-1
+					bike.v=Vector2.ZERO
+					waiting="Dai precedenza al tram"
+					return false
 		if crossing(b): crossed+=1
 		var prev=bike.p
 		enter(b,next)
