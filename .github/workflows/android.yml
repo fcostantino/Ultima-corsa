@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'rebuild/turno-porta-ticinese']
     paths:
       - 'godot/**'
       - '.github/workflows/android.yml'
@@ -51,7 +51,7 @@ jobs:
       - name: Import and test the game
         run: |
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
-          godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
+          timeout 90 godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
             exit 1
           fi
