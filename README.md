@@ -1,6 +1,6 @@
 # Ultima Corsa · Ticinese
 
-Milano, 23:47. Tre clienti, le chiavi del club sul tram 3, una notte tra San Gottardo e la Darsena. Gioco offline per Android ARM64. Scarica la versione **0.3** da [GitHub Releases](https://github.com/fcostantino/Ultima-corsa/releases).
+Milano, 23:47. Tre clienti, le chiavi del club sul tram 3, una notte tra San Gottardo e la Darsena. Gioco offline per Android ARM64. Scarica la versione **0.4** da [GitHub Releases](https://github.com/fcostantino/Ultima-corsa/releases).
 
 ## Guida
 
@@ -8,15 +8,15 @@ Tieni **GAS** per seguire la carreggiata. Prima dell'incrocio indica la svolta c
 
 Il limite di gioco è di 30 o 50 km/h. Il mezzo rallenta anche prima delle svolte strette. I sensi unici restringono le svolte disponibili. Il vigile alza la paletta e i pedoni attraversano sulle strisce. Se arrivi troppo veloce parte la frenata assistita. Evita le rotaie mentre passa il 3.
 
-**MAP** mette in pausa. Puoi scegliere il percorso breve o quello che privilegia i viali, selezionare il bar successivo e cambiare audio e limite di fotogrammi.
+Sulla mappa puoi confrontare la distanza e gli incroci dei percorsi disponibili. Le cinque notti cambiano il fondo stradale, gli orari o le condizioni per conquistare le stelle.
 
-| Cliente | Tappa | Come ottenere la stella |
-| --- | --- | --- |
-| Ida | Passa dai tre rulli e dal cinema | Evita urti con il tram e frenate di emergenza |
-| Teo | Fermati per 1,2 secondi nei quattro bar | Consegna senza dover riallacciare la cassa |
-| Lea | Fermati al cerchio di San Gottardo e aspetta due secondi con il tram in fermata. Poi segui le tappe e frena al Club Tabacchi | Entro 112 secondi dalla consegna delle chiavi |
+1. Recupera i tre rulli per Ida e portali al cinema.
+2. Consegna la porcellana a Teo. Fermati 1,2 secondi per scaricare. Al bivio confronta il tempo per la firma a Gorizia con il rischio per la cassa sulla strada della Darsena.
+3. Fermati due secondi da Lea prima della partenza prevista del 3. Conta il timer della storia, indipendente dal tram che vedi passare. Raccogli gli strumenti per il concerto al club o in cortile.
 
-Le stelle sbloccano i colori della giacca nel menu. Il riepilogo separa tempi, soste, interventi e urti. **Riprova subito** riparte dalla strada.
+Puoi ripetere il bivio per vedere l’altro finale. La prova dal bivio è separata dai record del turno completo.
+
+I suggerimenti sono facoltativi. Si basano sulla fascia oraria locale e sulle risposte volontarie. Luogo, rete, movimento ed età non vengono rilevati. I conteggi facoltativi restano sul dispositivo, richiedono la dichiarazione di maggiore età e una nuova conferma a ogni avvio.
 
 ## Cartografia
 
@@ -24,6 +24,6 @@ Le stelle sbloccano i colori della giacca nel menu. Il riepilogo separa tempi, s
 
 ## Installazione
 
-APK di test con firma debug. Una firma diversa dal prototipo può richiedere la rimozione della vecchia app, che ne cancella i salvataggi. La versione 0.3 separa i record dal tracciato precedente. Nessun login o accesso a Internet necessario durante il gioco.
+APK di test con firma debug. Una firma diversa dal prototipo può richiedere la rimozione della vecchia app, che ne cancella i salvataggi. La versione 0.4 separa i record dal tracciato precedente. Nessun login o accesso a Internet necessario durante il gioco.
 
 Il progetto attivo è [godot/project.godot](godot/project.godot). I file HTML e lo ZIP alla radice appartengono al prototipo precedente. Vedi [build e test](godot/README.md).

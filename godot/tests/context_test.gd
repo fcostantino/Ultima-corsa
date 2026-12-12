@@ -1,0 +1,52 @@
+extends SceneTree
+
+const Context = preload("res://context.gd")
+var failures := 0
+
+func verify(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+func _initialize():
+	var ctx = Context.new()
+	var cfg = ConfigFile.new()
+	cfg.set_value("night", "best", 651)
+	ctx.begin()
+	ctx.finish(651.0, 0, "club")
+	ctx.save_settings(cfg)
+	verify(not cfg.has_section(ctx.SECTION) and ctx.suggested_night() == -1, "Default privacy")
+	verify(ctx.time_band(5) == 3 and ctx.time_band(6) == 0 and ctx.time_band(12) == 1 and ctx.time_band(18) == 2, "Time bands")
+	ctx.press(ctx.TOGGLE.get_center())
+	ctx.press(ctx._option(0, 2).get_center())
+	verify(ctx.suggested_night() == 2, "Outside")
+	ctx.press(ctx._option(1, 2).get_center())
+	verify(ctx.suggested_night() == 3, "Passenger")
+	ctx.press(ctx._option(2, 1).get_center())
+	ctx.press(ctx.ANALYTICS.get_center())
+	verify(not ctx.counting, "No counting by default")
+	ctx.press(ctx._option(3, 2).get_center())
+	ctx.press(ctx.ANALYTICS.get_center())
+	ctx.begin()
+	ctx.finish(620.0, 3, "cortile")
+	ctx.finish(620.0, 3, "cortile")
+	ctx.save_settings(cfg)
+	verify(ctx.totals.shifts == 1 and ctx.totals.connection[1] == 1, "Duplicate prevention")
+	verify(not cfg.has_section_key(ctx.SECTION,"age"), "Age never saved")
+	var next = Context.new()
+	next.load_settings(cfg)
+	verify(next.totals.seconds == 620 and not next.counting and next.choices == [0,0,0,0], "Session expiry")
+	next.press(next.COUNTS.get_center())
+	verify(next.showing_counts and next.totals.motion[2] == 1, "Aggregate viewer")
+	next.press(next.COUNTS.get_center())
+	next.press(next._option(3, 1).get_center())
+	next.press(next.ANALYTICS.get_center())
+	next.begin()
+	next.finish(612.0, 1, "club")
+	verify(next.suggested_night() == -1 and next.totals.shifts == 1, "Underage privacy")
+	next.press(next.RESET.get_center())
+	next.save_settings(cfg)
+	verify(not cfg.has_section(next.SECTION) and cfg.get_value("night","best") == 651, "Selective erasure")
+	verify(next.press(next.CLOSE.get_center()), "Back")
+	print("CONTEXT consent, privacy, time bands and erase ",failures==0)
+	quit(1 if failures else 0)

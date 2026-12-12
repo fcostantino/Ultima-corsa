@@ -22,6 +22,8 @@ godot --headless --path godot --editor --import
 godot --headless --path godot --script res://tests/block.gd
 godot --headless --path godot --script res://tests/traffic.gd
 godot --headless --path godot --script res://tests/circuit.gd
+godot --headless --path godot --script res://tests/resume.gd
+godot --headless --path godot --script res://tests/context_test.gd
 godot --headless --path godot --script res://tests/smoke.gd
 ```
 

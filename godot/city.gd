@@ -29,6 +29,12 @@ var street = ""
 var clock = 0.0
 var in_stop = false
 var committed = -1
+var wet = false
+var intended_exit = -1
+var input_grace = 0.0
+var previous_tangent = Vector2.RIGHT
+var approach_radius = 0.0
+var mandatory_wait = 0.0
 
 func _init():
 	for i in LINE.size():
@@ -42,6 +48,9 @@ func _init():
 	lateral=side
 
 func enter(u,v):
+	previous_tangent=heading
+	intended_exit=-1
+	input_grace=0.0
 	a=u
 	b=v
 	heading=nav.points[a].direction_to(nav.points[b])
@@ -142,8 +151,39 @@ func collide(old,pos):
 		if not result.is_empty(): return [car.p+result[0].rotated(rot),result[1].rotated(rot)]
 	return []
 
+# Only legal outgoing edges compete for the stick. A short hold keeps the
+# chosen side street selected if the thumb lifts just before the junction.
+func _select_exit(aim,remain,dt):
+	var pick=nav.choose(a,b,aim)
+	var reverse=nav.links[b].has(a)
+	var choices=nav.links[b].size()-int(reverse)
+	if choices==1 and nav.via.has(b) and nav.via[b]!=a:
+		# Keep following bends before the actual fork. Holding the arrow for
+		# a later turn must not trigger a reversal on an intermediate node.
+		if aim.dot(heading)>-.94 or aim.dot(nav.guidance(self))>.85:
+			return nav.via[b]
+	if aim!=Vector2.ZERO and nav.via.has(b):
+		var suggested=nav.via[b]
+		var match_score=aim.dot(nav.points[b].direction_to(nav.points[suggested]))
+		var actual_score=aim.dot(nav.points[b].direction_to(nav.points[pick]))
+		if match_score>.84 and actual_score-match_score<.025: pick=suggested
+	if remain>Route.PREVIEW: return pick
+	input_grace=maxf(0,input_grace-dt)
+	if aim!=Vector2.ZERO:
+		# A diagonal used to change lane must not trigger an unintended U-turn.
+		if pick==a and choices>0 and aim.dot(heading)>-.84:
+			pick=nav.choose(a,b,heading)
+		intended_exit=pick
+		input_grace=.48
+	elif input_grace>0 and intended_exit>=0:
+		pick=intended_exit
+	elif choices<=1 and distance<190 and nav.via.has(b):
+		pick=nav.via[b]
+	return pick
+
 func step(bike,dt,aim,gas,brake,turbo):
 	clock+=dt
+	bike.wet=wet
 	run_trams(dt,bike)
 	waiting=""
 	var old=bike.p
@@ -159,32 +199,42 @@ func step(bike,dt,aim,gas,brake,turbo):
 	var stop_line=maxf(2,distance-75)
 	if along>stop_line+.1 and stop=="": committed=b
 	var approaching=stop!="" and along<=stop_line+.1
-	var auto_brake=approaching and stop_line-along<=bike.v.length_squared()/980+10
+	var braking_divisor=820.0 if wet else 980.0
+	var auto_brake=approaching and stop_line-along<=bike.v.length_squared()/braking_divisor+10
+	if approaching and bike.v.length()<24 and stop_line-along<32:
+		mandatory_wait+=dt
 	if auto_brake:
 		waiting=stop
 		if last_block!=b and bike.v.length()>85 and not brake and (gas or turbo):
 			interventions+=1
 			last_block=b
 	# Anticipate lower speed limits and tight bends on the following street.
-	var next=nav.choose(a,b,aim)
-	if aim==Vector2.ZERO and distance<190 and nav.via.has(b): next=nav.via[b]
-	if aim!=Vector2.ZERO and nav.path.size()>1 and aim.dot(nav.path[0].direction_to(nav.path[1]))>.84:
-		next=nav.via[b]
+	var next=_select_exit(aim,remain,dt)
 	var cap=float(limit)*5
 	if next>=0:
 		var out=nav.points[b].direction_to(nav.points[next])
 		var corner=clampf(heading.dot(out),0,1)
-		var exit_speed=minf(nav.links[b][next][4]*5,70+corner*180)
-		cap=minf(cap,sqrt(exit_speed*exit_speed+720*maxf(0,remain-8)))
+		var exit_speed=minf(nav.links[b][next][4]*5,(58 if wet else 70)+corner*180)
+		cap=minf(cap,sqrt(exit_speed*exit_speed+(610 if wet else 720)*maxf(0,remain-8)))
+		# Start the lean before reaching the intersection. Blend incoming and
+		# outgoing tangents across both sides of the vertex, even on a U-turn.
+		var radius=minf(76.0,distance*.45)
+		if remain<radius and not approaching:
+			dir=dir.rotated(heading.angle_to(out)*.5*(1.0-smoothstep(0.0,radius,remain)))
+		elif along<approach_radius:
+			dir=dir.rotated(-previous_tangent.angle_to(heading)*.5*(1.0-smoothstep(0.0,approach_radius,along)))
 	bike.step(dt,dir,gas and not auto_brake,brake or auto_brake,turbo and not auto_brake,rail,cap)
-	var moved=(bike.p-old).dot(heading)
+	var moved=maxf((bike.p-old).dot(heading),bike.v.length()*dt*.43)
 	lateral=move_toward(lateral,wanted,bike.v.length()*dt*.6)
 	along+=maxf(0,moved)
 	if approaching and along>=stop_line:
 		along=stop_line
 		bike.v=Vector2.ZERO
 		waiting=stop
-	bike.p=center()+lane*lateral
+	# Keep the world position continuous across links with different widths
+	# and tangents. Sweep the actual movement, including lateral corrections.
+	var target=center()+lane*lateral
+	bike.p=old.move_toward(target,bike.v.length()*dt*1.12)
 	var impact=collide(old,bike.p)
 	if not impact.is_empty():
 		bike.p=impact[0]
@@ -210,12 +260,9 @@ func step(bike,dt,aim,gas,brake,turbo):
 		if crossing(b): crossed+=1
 		var prev=bike.p
 		enter(b,next)
+		approach_radius=minf(76.0,distance*.45)
 		lateral=clampf((prev-center()).dot(lane),-105,105)
-		bike.v=heading*minf(bike.v.length(),limit*5)
-		bike.nose=heading
-		bike.lean=clampf(dir.cross(heading),-1,1)
-		# Never snap across a tram while changing the reference segment.
-		var proposed=center()+lane*lateral
-		var block=collide(prev,proposed)
-		bike.p=proposed if block.is_empty() else block[0]
+		# Keep velocity, heading and lean continuous. Do not snap to the new
+		# lane or jump across a tram on a change of segment.
+		bike.v=bike.v.limit_length(limit*5)
 	return false

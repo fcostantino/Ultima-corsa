@@ -14,4 +14,9 @@ jobs:
           unzip -q engine.zip
           mv Godot_v4.3-stable_linux.x86_64 engine
           timeout 30 ./engine --headless --path godot --script res://tests/traffic.gd
-          timeout 45 ./engine --headless --path godot --script res://tests/circuit.gd
+          timeout 120 ./engine --headless --path godot --script res://tests/resume.gd 2>&1 | tee resume.log
+          grep -q 'PASS resume' resume.log
+          timeout 120 ./engine --headless --path godot --script res://tests/context_test.gd 2>&1 | tee context_test.log
+          grep -q 'CONTEXT .* true' context_test.log
+          timeout 120 ./engine --headless --path godot --script res://tests/circuit.gd 2>&1 | tee circuit.log
+          grep -q 'PASS 10 shifts' circuit.log

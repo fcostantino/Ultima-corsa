@@ -8,6 +8,22 @@ func verify(valid,message):
 		push_error(message)
 
 func _initialize():
+	var limit_test = Drive.new()
+	limit_test.v = Vector2(150,0)
+	limit_test.step(1.0/60,Vector2.RIGHT,true,false,true,false,150)
+	verify(not limit_test.boost and is_equal_approx(limit_test.charge,1.0),"Wasteful turbo at 30 km/h")
+	var way = City.new()
+	way.b = 744
+	way.nav.refresh(744,48)
+	var metres = way.nav.meters_between(744,48)
+	verify(absf(metres - 1230) < 2, "Expected road distance, not straight line")
+	var alternative = way.nav.has_alternative(way)
+	print("GUIDANCE 744->48 ",metres,"m alternative=",alternative)
+	if alternative:
+		var short_path = way.nav.path.duplicate()
+		way.nav.safe = true
+		way.nav.refresh(744,48)
+		verify(way.nav.path != short_path and way.nav.path[-1] == way.nav.points[48], "Phantom alternative")
 	for n in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		var hit=City.sweep(n*300,-n*300)
 		verify(not hit.is_empty() and hit[1]==n and hit[0].dot(n)>City.HALF.dot(n.abs()),"Coach penetration "+str(n))

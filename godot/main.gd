@@ -25,94 +25,221 @@ var jacket = 0
 var lead = Vector2.ZERO
 var arrival = Vector2.ZERO
 
+const Context = preload("res://context.gd")
+const SAVE_PATH = "user://ticinese_vol2.cfg"
+const WEATHER = ["Impara a leggere il 3", "Meno aderenza sulle curve", "Folla e consegne fragili", "Un anticipo sulla partenza", "La serata decisiva"]
+var ctx = Context.new()
+var selected_night = 0
+var book = {}
+var checkpoint = {}
+var fork = {}
+var practice = false
+var stopped = [0.0,0.0,0.0]
+var clean = false
+var previous_best = 0.0
+var chosen_alt = false
+var next_save = 30.0
+var run_started = false
+var margin_before = null
+var end_clock = 0.0
+var notice = ""
+
 func navigate():
 	nav=s.nav
 	s.refresh()
 	arrival=s.target()
-	lead=s.bike.p+s.city.heading*260
-	if nav.path.size()>1 and s.city.distance-s.city.along<340:
-		lead=s.bike.p+nav.path[0].direction_to(nav.path[1])*200
+	lead=s.bike.p+nav.guidance(s.city)*220
 
 func _ready():
 	add_child(audio)
 	if OS.is_debug_build(): RenderingServer.frame_post_draw.connect(boot_report,CONNECT_ONE_SHOT)
-	config.load("user://ticinese_real.cfg")
-	best = config.get_value("night","best",0.0)
-	bests = config.get_value("night","splits",[])
-	record = config.get_value("night","stars",0)
-	jacket = mini(record,config.get_value("night","jacket",0))
-	low = config.get_value("night","low",false)
-	if config.get_value("night","mute",false): audio.toggle()
-	Engine.max_fps = 30 if low else 60
-	cam = s.bike.p+Vector2(126,-22)
+	if not manual: config.load(SAVE_PATH)
+	book=config.get_value("game","book",{})
+	checkpoint=config.get_value("game","checkpoint",{})
+	selected_night=clampi(config.get_value("game","night",0),0,4)
+	record=config.get_value("game","stars",0)
+	jacket=clampi(config.get_value("game","jacket",0),0,record)
+	low=config.get_value("game","low",false)
+	if config.get_value("game","mute",false): audio.toggle()
+	ctx.load_settings(config)
+	Engine.max_fps=30 if low else 60
+	cam=s.bike.p+Vector2(126,-22)
+	update_scores()
 
 func boot_report():
 	print("TICINESE_MENU ",Time.get_ticks_msec())
 
+func update_scores():
+	var scores=book.get(selected_night,{})
+	best=scores.get("best",0.0)
+	bests=scores.get("splits",[]).duplicate()
+	previous_best=scores.get("clean",0.0)
+
 func save():
-	config.set_value("night","best",best)
-	config.set_value("night","splits",bests)
-	config.set_value("night","stars",record)
-	config.set_value("night","mute",audio.muted)
-	config.set_value("night","low",low)
-	config.set_value("night","jacket",jacket)
-	if not manual: config.save("user://ticinese_real.cfg")
+	if manual: return
+	config.set_value("game","book",book)
+	config.set_value("game","checkpoint",checkpoint)
+	config.set_value("game","night",selected_night)
+	config.set_value("game","stars",record)
+	config.set_value("game","mute",audio.muted)
+	config.set_value("game","low",low)
+	config.set_value("game","jacket",jacket)
+	ctx.save_settings(config)
+	if config.save(SAVE_PATH)!=OK: notice="Salvataggio non riuscito"
+
+func capture():
+	return {"state":s.snapshot(),"stopped":stopped.duplicate(),"safe":nav.safe,"night":s.night}
+
+func autosave():
+	if not run_started or s.leg==3: return
+	checkpoint={"current":capture(),"fork":fork.duplicate(true),"practice":practice}
+	next_save=s.elapsed+30
+	save()
+
+func restore_run(data):
+	var game=Shift.new(data.night)
+	if not game.restore(data.state.duplicate(true)): return false
+	s=game
+	selected_night=s.night
+	update_scores()
+	stopped=data.stopped.duplicate()
+	nav=s.nav
+	nav.safe=data.safe
+	navigate()
+	change("choice" if s.choice_pending else "ride")
+	cam=s.bike.p+s.bike.v*.45
+	zoom=1
+	run_started=true
+	next_save=s.elapsed+30
+	return true
+
+func resume_run():
+	if checkpoint.has("current") and restore_run(checkpoint.current):
+		practice=checkpoint.practice
+		fork=checkpoint.fork.duplicate(true)
+		ctx.begin()
+	else:
+		checkpoint={}
+		notice="Salvataggio incompatibile"
+		save()
 
 func change(next):
 	fingers.clear()
-	mode = next
-	gas = false
-	brake = false
-	turbo = false
-	aim = Vector2.ZERO
+	mode=next
+	gas=false
+	brake=false
+	turbo=false
+	aim=Vector2.ZERO
 
 func start():
 	if OS.is_debug_build(): print("TICINESE_RIDE ",Time.get_ticks_msec())
-	s = Shift.new()
+	s=Shift.new(selected_night)
+	update_scores()
+	ctx.begin()
+	stopped=[0.0,0.0,0.0]
+	fork={}
+	margin_before=null
+	practice=false
+	run_started=true
 	change("ride")
 	navigate()
-	cam = s.bike.p+Vector2(100,0)
-	zoom = 1
+	cam=s.bike.p+Vector2(100,0)
+	zoom=1
 	audio.cues[0].play()
+	autosave()
+
+func choose(index):
+	if mode!="choice" or not s.choice_pending: return
+	s.choose(index)
+	navigate()
+	change("ride")
+	autosave()
+
+func retry_fork():
+	if fork.is_empty(): return
+	margin_before=s.margin
+	if restore_run(fork):
+		practice=true
+		autosave()
+
+func to_menu():
+	autosave()
+	run_started=false
+	change("menu")
+	update_scores()
 
 func pause_game():
-	if mode=="ride": change("map")
+	if mode=="ride":
+		autosave()
+		chosen_alt=nav.has_alternative(s.city)
+		change("map")
 	elif mode=="map": change("ride")
+	elif mode in ["context","nights","replace","end","choice"]: to_menu()
 
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="ride": change("map")
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		if mode=="ride": pause_game()
+		elif mode=="choice": autosave()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST: pause_game()
+
+func inside(p,x,y,w,h):
+	return Rect2(x,y,w,h).has_point(p)
 
 func press(id,p):
 	if mode=="ride":
-		if p.y<86 and p.x>755:
-			change("map")
-		else: fingers[id] = p
-	elif mode=="map" and p.x<680:
-		if p.y>477 and p.x>384:
-			nav.safe = not nav.safe
+		if p.y<90 and p.x>755: pause_game()
+		else: fingers[id]=p
+	elif mode=="map":
+		if inside(p,390,464,268,72) and chosen_alt:
+			nav.safe=not nav.safe
 			nav.last=-1
 			navigate()
-		elif s.leg==1:
-			for n in s.left:
-				if p.distance_to(map_pos(nav.points[s.BARS[n]]))<19:
-					s.selected = n
-					navigate()
-					change("ride")
-	elif p.x>684 and mode=="map":
-		if p.y>409: change("menu")
-		elif p.y>320: change("ride")
-		elif p.y>240:
-			low = not low
-			Engine.max_fps = 30 if low else 60
+		elif inside(p,685,412,252,70): to_menu()
+		elif inside(p,685,317,252,78): change("ride")
+		elif inside(p,685,232,252,78):
+			low=not low
+			Engine.max_fps=30 if low else 60
 			save()
-		elif p.y>158:
+		elif inside(p,685,153,252,76):
 			audio.toggle()
 			save()
-	elif mode=="menu" and p.x>510 and p.y>342:
-		jacket=(jacket+1)%(record+1)
+	elif mode=="menu":
+		if inside(p,56,368,377,86):
+			if checkpoint.is_empty(): start()
+			else: resume_run()
+		elif inside(p,55,272,385,91): change("nights")
+		elif inside(p,535,397,385,75): change("context")
+		elif inside(p,535,316,385,72):
+			jacket=(jacket+1)%(record+1)
+			save()
+		elif inside(p,531,20,395,76) and ctx.suggested_night()>=0:
+			selected_night=ctx.suggested_night()
+			change("nights")
+	elif mode=="nights":
+		for i in 5:
+			if inside(p,48,90+65*i,864,59):
+				selected_night=i
+				update_scores()
+				if checkpoint.is_empty(): start()
+				else: change("replace")
+				return
+		if p.y>424: change("menu")
+	elif mode=="replace":
+		if inside(p,490,300,300,75): start()
+		elif inside(p,165,300,300,75): change("menu")
+	elif mode=="context":
+		var close_context=ctx.press(p)
 		save()
-	elif mode in ["menu","end"] and p.y>335: start()
+		if close_context: change("menu")
+	elif mode=="choice":
+		if inside(p,48,166,418,290): choose(0)
+		elif inside(p,493,166,419,290): choose(1)
+		elif p.y>=466: to_menu()
+	elif mode=="end":
+		if inside(p,37,396,278,82): start()
+		elif inside(p,333,396,290,82): retry_fork()
+		elif inside(p,642,396,279,82): change("nights")
+		elif p.y>=480: to_menu()
 
 func _input(e):
 	if e is InputEventScreenTouch:
@@ -126,7 +253,12 @@ func _input(e):
 	elif e is InputEventMouseMotion and fingers.has(-1): fingers[-1]=e.position
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_ESCAPE,KEY_M,KEY_P]: pause_game()
-		elif e.keycode in [KEY_SPACE,KEY_ENTER] and mode in ["menu","end"]: start()
+		elif mode=="choice" and e.keycode in [KEY_1,KEY_2]: choose(0 if e.keycode==KEY_1 else 1)
+		elif mode=="end" and e.keycode==KEY_R: retry_fork()
+		elif mode=="menu" and e.keycode==KEY_N: change("nights")
+		elif e.keycode in [KEY_SPACE,KEY_ENTER] and mode in ["menu","end"]:
+			if mode=="menu" and not checkpoint.is_empty(): resume_run()
+			else: start()
 
 func controls():
 	var x = int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
@@ -148,25 +280,53 @@ func controls():
 			elif p.y<377: turbo=true
 			else: gas=true
 
+func finish():
+	run_started=false
+	checkpoint={}
+	end_clock=clock
+	clean=s.city.interventions==0 and s.city.tram_hits==0 and s.broken==0
+	fresh=not practice and (best==0 or s.elapsed<best)
+	var scores=book.get(selected_night,{})
+	var endings=scores.get("endings",[])
+	if s.ending not in endings: endings.append(s.ending)
+	scores["endings"]=endings
+	if not practice:
+		if fresh: best=s.elapsed
+		if clean and (previous_best==0 or s.elapsed<previous_best): previous_best=s.elapsed
+		scores["best"]=best
+		scores["clean"]=previous_best
+		record=maxi(record,s.stars)
+		scores["stars"]=maxi(scores.get("stars",0),s.stars)
+		scores["runs"]=scores.get("runs",0)+1
+		for i in 3:
+			if bests.size()<=i: bests.append(s.times[i])
+			else: bests[i]=minf(bests[i],s.times[i])
+		scores["splits"]=bests.duplicate()
+		ctx.finish(s.elapsed,s.night,s.ending)
+	book[selected_night]=scores
+	save()
+	change("end")
+
 func advance(dt):
+	if mode!="ride": return
+	var old_leg=s.leg
+	var old_stage=s.stage
 	s.step(dt,aim,gas,brake,turbo)
+	if s.city.waiting!="" and s.bike.v.length()<24: stopped[old_leg]+=dt
 	if not reported and s.bike.v.length()>40:
 		reported=true
 		if OS.is_debug_build(): print("TICINESE_MOVING ",s.bike.p)
 	if s.cue>=0: audio.cues[s.cue].play()
 	if s.cue==1: s.tell("Tram 3   /   Contatto. Riparti nella corsia di destra.",2.0)
 	if s.bell: audio.bell.play()
-	cam = cam.lerp(s.bike.p+s.bike.v*.48,1-exp(-dt*5.6))
-	zoom = lerpf(zoom,1.03-.00046*s.bike.v.length(),1-exp(-dt*3))
-	if s.leg==3:
-		fresh = best==0 or s.elapsed<best
-		if fresh: best = s.elapsed
-		record = maxi(record,s.stars)
-		for i in 3:
-			if bests.size()<=i: bests.append(s.times[i])
-			else: bests[i]=minf(bests[i],s.times[i])
-		save()
-		change("end")
+	cam=cam.lerp(s.bike.p+s.bike.v*.58,1-exp(-dt*5.6))
+	zoom=lerpf(zoom,1.02-.00065*s.bike.v.length(),1-exp(-dt*3))
+	if s.leg==3: finish()
+	elif s.choice_pending:
+		fork=capture()
+		change("choice")
+		autosave()
+	elif old_leg!=s.leg or old_stage!=s.stage or s.elapsed>=next_save: autosave()
 
 func _physics_process(dt):
 	if not manual and mode=="ride":
@@ -177,6 +337,7 @@ func _process(dt):
 	clock+=dt
 	if mode=="ride": navigate()
 	coat = [GOLD,MINT,RED,PAPER][jacket]
+	audio.scene(s.night,s.leg,s.ending if mode=="end" else "",s.city.waiting if mode=="ride" else "")
 	audio.mix(s.bike,mode=="ride")
 	queue_redraw()
 
@@ -225,8 +386,9 @@ func map_view():
 	draw_circle(map_pos(s.bike.p),7,RED)
 	label_at(Vector2(27,428),"© OpenStreetMap contributors",12,PAPER)
 	label_at(Vector2(27,445),"openstreetmap.org/copyright   •   ODbL",12,PAPER)
-	label_at(Vector2(49,507),"Tocca un bar per sceglierlo" if s.leg==1 else "Rosso  /  tu      Verde  /  meta",17)
-	button(Vector2(399,473),247,"Via larga" if nav.safe else "Via breve",MINT)
+	label_at(Vector2(39,507),"Tu  •  meta     /     %d m su strada"%roundi(nav.remaining(s.city)),17)
+	if chosen_alt: button(Vector2(399,473),247,"Meno incroci" if nav.safe else "Via breve",MINT)
+	else: label_at(Vector2(403,507),"Un solo percorso consigliato",15,MINT)
 	label_at(Vector2(699,66),"IN PAUSA",20,GOLD)
 	label_at(Vector2(699,112),s.label(),23)
 	button(Vector2(698,166),224,"Audio   "+("OFF" if audio.muted else "ON"),PAPER)
@@ -234,40 +396,109 @@ func map_view():
 	button(Vector2(698,331),224,"Riprendi")
 	button(Vector2(698,417),224,"Lascia turno",RED)
 
-func intro():
-	slab(Vector2.ZERO,960,540,Color("15152938"))
-	card(42,43,421,448,Color("191d32f2"))
-	label_at(Vector2(75,93),"MILANO    /    TICINESE      •      23:47",17,GOLD)
-	title(Vector2(72,181),"ULTIMA",72)
-	title(Vector2(72,252),"CORSA",72,GOLD)
-	label_at(Vector2(77,303),"Tre clienti. Una notte a Milano.",19)
-	label_at(Vector2(77,345),("Record   "+stamp(best)+"     •     %d / 3 stelle"%record) if best else "Un turno    /    10–15 minuti",17,MINT)
-	button(Vector2(75,391),350,"In strada    →")
-	label_at(Vector2(76,471),"Due pollici   •   direzione a sinistra, gas a destra",14)
+func fit(p,line,size,width,c=PAPER,center=false):
+	while size>12 and font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>width:
+		size-=1
+	label_at(p,line,size,c,center)
 
-	label_at(Vector2(571,507),"© OpenStreetMap contributors   •   ODbL",14,PAPER)
-	card(553,390,350,76,Color("191d32ed"))
-	label_at(Vector2(728,420),["Giacca miele","Giacca menta","Giacca corallo","Giacca crema"][jacket],19,coat,true)
-	label_at(Vector2(728,448),"Tocca per cambiare colore" if record else "Una stella sblocca il primo colore",15,PAPER,true)
+func intro():
+	slab(Vector2.ZERO,960,540,Color("14192735"))
+	card(38,28,426,477,Color("171d31f7"))
+	label_at(Vector2(70,73),"MILANO     /     TICINESE      •      23:47",16,MINT)
+	title(Vector2(66,151),"ULTIMA",65)
+	title(Vector2(66,214),"CORSA",65,GOLD)
+	label_at(Vector2(71,254),"Una band. Due palchi. L’ultimo 3.",18)
+	card(64,277,374,81,Color("293348"))
+	label_at(Vector2(80,305),"CINQUE NOTTI    /    SCEGLI",14,MINT)
+	label_at(Vector2(80,339),"%02d   %s"%[selected_night+1,Shift.NIGHTS[selected_night]],21)
+	label_at(Vector2(405,330),"›",29,GOLD)
+	var action="In strada    →"
+	if not checkpoint.is_empty():
+		action="Riprendi    /    "+stamp(checkpoint.current.state.shift.elapsed)
+	button(Vector2(66,383),370,action)
+	label_at(Vector2(69,475),notice if notice!="" else "10–15 minuti    •    Salvataggio automatico",15)
+	card(540,320,380,67,Color("171d31f3"))
+	label_at(Vector2(561,348),["Giacca miele","Giacca menta","Giacca corallo","Giacca crema"][jacket],18,coat)
+	label_at(Vector2(561,372),"Tocca per cambiare" if record else "Prima stella per cambiare colore",14)
+	card(540,401,380,67,Color("171d31f3"))
+	label_at(Vector2(561,430),"Il tuo turno    ›",18,MINT)
+	fit(Vector2(561,453),ctx.summary(),14,344)
+	var suggestion=ctx.suggested_night()
+	if suggestion>=0:
+		card(540,28,380,60,INK)
+		fit(Vector2(558,65),"Consiglio   /   "+Shift.NIGHTS[suggestion],17,343,GOLD)
+	card(540,481,380,33,INK)
+	label_at(Vector2(555,503),"© OpenStreetMap contributors   •   ODbL",14)
+
+func nights_view():
+	slab(Vector2.ZERO,960,540,INK)
+	title(Vector2(48,57),"Cinque notti a Ticinese",32)
+	label_at(Vector2(628,55),"STELLE     /     FINALI     /     TEMPO",14,GOLD)
+	for i in 5:
+		var y=90+65*i
+		var history=book.get(i,{})
+		card(48,y,864,59,Color("315057") if i==selected_night else Color("273145"))
+		label_at(Vector2(66,y+36),"0%d"%(i+1),17,MINT)
+		label_at(Vector2(114,y+36),Shift.NIGHTS[i],19)
+		fit(Vector2(306,y+35),WEATHER[i],16,288)
+		label_at(Vector2(650,y+36),"%d/3"%history.get("stars",0),17,GOLD)
+		label_at(Vector2(741,y+36),"%d/2"%history.get("endings",[]).size(),17,MINT)
+		label_at(Vector2(819,y+36),stamp(history.best) if history.has("best") else "—",17)
+	button(Vector2(48,449),216,"Menu",PAPER)
+	label_at(Vector2(298,484),"Scegli una notte per partire. Ogni notte ha due finali.",17)
+	if mode=="replace":
+		slab(Vector2.ZERO,960,540,Color("111422ed"))
+		title(Vector2(170,192),"Ricominciare da capo?",32)
+		label_at(Vector2(170,244),"Perderai il turno sospeso. I record resteranno salvati.",19)
+		button(Vector2(165,303),300,"Torna al menu",PAPER)
+		button(Vector2(490,303),300,"Inizia la notte")
+
+func fork_view():
+	slab(Vector2.ZERO,960,540,Color("151c2d"))
+	label_at(Vector2(48,47),"PIAZZA XXIV MAGGIO    /    TEO",16,MINT)
+	title(Vector2(45,99),"L’ultima cassa, poi il tram.",36)
+	label_at(Vector2(48,137),"Lea ha le chiavi del club. Il 3 riparte tra %s. Dove vai?"%stamp(s.choice_seconds()),19)
+	for i in 2:
+		var x=48+445*i
+		var c=GOLD if i==0 else MINT
+		card(x,168,418,282,Color("283449"))
+		label_at(Vector2(x+23,204),"0%d    /    %s"%[i+1,"IL TITOLARE" if i==0 else "IL COMMESSO"],15,c)
+		label_at(Vector2(x+22,252),"Gorizia" if i==0 else "Darsena",32)
+		var bar=s.BARS[i]
+		var meters=nav.meters_between(936,bar)+nav.meters_between(bar,926)
+		label_at(Vector2(x+23,286),"%d m fino al 3   •   "%roundi(meters)+("firma %d s"%s.signature_seconds() if i==0 else "ritiro al volo"),17,c)
+		label_at(Vector2(x+23,326),"Meno strada, ma devi firmare." if i==0 else "I piattini sono di porcellana fine.",17)
+		label_at(Vector2(x+23,351),"Il tempo al banco scala dal margine." if i==0 else "Evita scossoni e riprese brusche.",16)
+		button(Vector2(x+21,376),376,"Passa da "+("Gorizia" if i==0 else "Darsena"),c)
+	label_at(Vector2(49,498),"Salva ed esci",17,GOLD)
+	var note="Tempo in pausa. Se perdi il 3, cambia il concerto."
+	if margin_before!=null: note="Tentativo precedente    /    %+.1f s sul 3"%margin_before
+	label_at(Vector2(287,498),note,17)
 
 func end_view():
-	slab(Vector2.ZERO,960,540,Color("161a2bf9"))
-	label_at(Vector2(63,59),"FINE TURNO     /     TICINESE                         %d SU 3 STELLE" % s.stars,18,GOLD)
-	title(Vector2(60,136),stamp(s.elapsed),60)
-	label_at(Vector2(282,117),"Nuovo record" if fresh else "Record   "+stamp(best),22,MINT)
-	for k in 3:
-		var x = [68,378,511,654,790][k]
-		label_at(Vector2(x,178),["TAPPA","TEMPO","FERMO"][k],14,GOLD)
-	label_at(Vector2(654,178),"URTI",14,GOLD)
-	label_at(Vector2(790,178),"PERSONALE",14,GOLD)
+	slab(Vector2.ZERO,960,540,INK)
+	concert(s.ending=="Cortile",clock-end_clock)
+	label_at(Vector2(42,43),("RIVINCITA" if practice else "FINE TURNO")+"     /     %d SU 3 STELLE"%s.stars,16,GOLD)
+	title(Vector2(40,90),"In cortile" if s.ending=="Cortile" else "Al Club Tabacchi",32)
+	fit(Vector2(42,124),s.result_text,17,444)
+	title(Vector2(40,182),stamp(s.elapsed),44,MINT)
+	label_at(Vector2(201,176),"Tram   %+.1f s"%s.margin,21,GOLD)
+	var note="Rivincita fuori classifica" if practice else ("Nuovo primato" if fresh else "Miglior tempo   "+stamp(best))
+	if not practice: note+="    •    Pulito   "+(stamp(previous_best) if previous_best>0 else "—")
+	fit(Vector2(42,221),note,17,448)
+	for k in 5:
+		var x=[43,307,453,617,787][k]
+		label_at(Vector2(x,271),["TAPPA","TEMPO","ATTESA","URTI","PERSONALE"][k],14,GOLD)
 	for i in 3:
-		var y = 216+i*46
 		for k in 5:
-			label_at(Vector2([68,378,511,654,790][k],y),[s.TITLES[i],stamp(s.times[i]),stamp(s.idle[i]),str(s.hits[i]),stamp(bests[i])][k],20)
-	label_at(Vector2(68,363),"Passaggi puliti  %d/4       Cassa da legare  %d × 3 s       Club  %s" % [s.early,s.broken,"in tempo" if s.rush>=0 else "+%d s"%ceili(-s.rush)],18,MINT)
-	button(Vector2(66,413),347,"Riprova subito    →")
-	label_at(Vector2(452,438),"Frenate assistite   %d     •     Urti tram   %d" % [s.city.interventions,s.city.tram_hits],17,GOLD)
-	label_at(Vector2(452,465),"Fermo = sotto 5 km/h, escluse le soste al bar",15)
+			var line=[s.TITLES[i],stamp(s.times[i]),stamp(s.required_stops[i]),str(s.hits[i]),stamp(bests[i]) if bests.size()>i else "—"][k]
+			label_at(Vector2([43,307,453,617,787][k],301+i*29),line,17)
+	fit(Vector2(43,390),"Banco %d s     •     Cassa %d × 3 s     •     Frenate assistite %d     •     %s"%[s.service_time,s.broken,s.city.interventions,"Guida pulita" if clean else "Riprova senza imprevisti"],16,875,MINT)
+	button(Vector2(40,413),273,"Riprova la notte")
+	button(Vector2(337,413),282,"Riparti dal bivio",MINT)
+	button(Vector2(643,413),275,"Cambia notte",PAPER)
+	label_at(Vector2(42,511),"Menu   ←",17,GOLD)
+	fit(Vector2(200,510),"Attesa = soste obbligatorie. La rivincita conserva l’orario del bivio.",16,710)
 
 func dial(p,r,t,down,c):
 	draw_circle(p,r,Color("171d30d9") if not down else c)
@@ -278,18 +509,18 @@ func hud():
 	var b = s.bike
 	card(25,17,292,74,INK)
 	label_at(Vector2(42,42),"%d / 3     %s" % [s.leg+1,s.TITLES[s.leg]],16,GOLD)
-	label_at(Vector2(42,74),s.label()+"   ·   %d m"%roundi(b.p.distance_to(s.target())/18),20)
+	label_at(Vector2(42,74),s.label()+"   ·   %d m"%roundi(nav.remaining(s.city)),20)
 	card(776,17,160,59,INK)
 	label_at(Vector2(792,54),stamp(s.elapsed)+"   Ⅱ  MAP",17)
-	var status = ["Rulli  %d/3    •    Guida pulito"%s.stage,"Tazze  %d/4    •    Frena e resta 1,2 s"%s.delivered,("Aspetta il 3   %.1f / 2 s"%s.sync if s.stage==0 else "Club   "+stamp(maxf(s.rush,0)))][s.leg]
+	var status=s.objective()
 	card(333,17,418,59,INK)
-	label_at(Vector2(542,47),status,18,PAPER,true)
-	var ratio = [float(s.stage)/3,s.balance,s.sync/2 if s.stage==0 else maxf(s.rush/112,0)][s.leg]
+	fit(Vector2(542,47),status,18,390,PAPER,true)
+	var ratio=s.progress()
 	slab(Vector2(351,58),380,5,Color("4d4856"))
 	slab(Vector2(351,58),380*ratio,5,MINT if ratio>.3 or s.leg==0 else RED)
 	var dir = project(lead-b.p).normalized()
 	var pos = screen(b.p)+dir*91
-	if b.p.distance_to(arrival)>120:
+	if nav.remaining(s.city)>6:
 		var side = dir.orthogonal()
 		poly([pos+dir*16,pos-dir*9+side*12,pos-dir*4,pos-dir*9-side*12],MINT)
 	if s.hold>0: draw_arc(screen(b.p),45,0,TAU*s.hold/1.2,40,MINT,6)
@@ -297,32 +528,36 @@ func hud():
 	draw_circle(stick+project(aim).normalized()*46,27,PAPER)
 	dial(Vector2(700,446),49,"FRENO",brake,PAPER)
 	dial(Vector2(855,448),64,"GAS",gas,GOLD)
-	dial(Vector2(855,315),49,"TURBO",turbo,MINT)
+	dial(Vector2(855,315),49,"SPINTA",b.boost,MINT)
 	draw_arc(Vector2(855,315),56,-PI/2,-PI/2+TAU*b.charge,50,MINT,5)
 	card(323,466,304,47,INK)
 	speed_sign(Vector2(355,489),s.city.limit,19)
 	label_at(Vector2(502,497),"%02d  km/h" % roundi(b.v.length()*.2),22,PAPER,true)
-	card(278,410,380,39,Color("191d32ec"))
-	label_at(Vector2(468,436),s.city.street,16,PAPER,true)
+	card(273,388,378,68,Color("191d32ec"))
+	fit(Vector2(462,413),s.city.street,16,361,PAPER,true)
+	fit(Vector2(462,443),nav.turn_info(s.city),18,357,MINT,true)
 	var hint = ""
 	if s.remaining>0: hint=s.message
 	elif s.elapsed<12: hint="Tieni GAS. Prima di un bivio indica la svolta col pollice sinistro."
-	elif s.elapsed<19: hint="Frena prima delle strisce. Il limitatore resta attivo anche col turbo."
-	elif s.leg==1 and s.delivered==0: hint="MAP per scegliere il bar. Evita il turbo e le curve strette."
+	elif s.elapsed<19: hint="Frena prima delle strisce. La spinta serve in ripresa."
+	elif s.leg==1 and s.delivered==0: hint="Proteggi le tazze. Rallenta in curva e frena nel cerchio."
 	elif s.leg==2 and s.stage==0:
-		hint="Frena alla fermata di San Gottardo. Aspetta che il 3 apra le porte."
-	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del Club Tabacchi."
+		hint="Frena alla fermata di San Gottardo. Resta nel cerchio due secondi."
+	elif s.leg==2 and s.stage==4: hint="Frena nel cerchio del concerto."
 	if (s.leg==1 or (s.leg==2 and s.stage in [0,4])) and s.city.b==s.goal() and s.city.distance-s.city.along<340:
-		hint="FRENA   /   Resta nel cerchio" if s.leg==1 or s.stage==4 else "Fermati qui e aspetta il tram 3"
+		hint="FRENA   /   Resta nel cerchio" if s.leg==1 or s.stage==4 else "Fermati qui per due secondi"
 	elif s.city.waiting!="": hint=s.city.waiting
 	elif s.city.blocked(s.city.b)!="" and s.city.distance-s.city.along<450: hint="FRENA    /    "+s.city.blocked(s.city.b)
 	if s.leg==1 and s.balance<.35 and s.tip<=0: hint="Cassa instabile! Rallenta sotto i 17 km/h."
 	if hint!="":
 		card(161,101,638,40,Color("191d32ee"))
-		label_at(Vector2(480,127),hint,16,PAPER,true)
+		fit(Vector2(480,127),hint,16,612,PAPER,true)
 
 func _draw():
-	if mode=="map": map_view()
+	if mode=="context": ctx.draw_ui(self)
+	elif mode in ["nights","replace"]: nights_view()
+	elif mode=="choice": fork_view()
+	elif mode=="map": map_view()
 	elif mode=="end": end_view()
 	else:
 		if mode=="menu":
