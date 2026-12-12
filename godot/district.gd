@@ -446,6 +446,15 @@ func district(s,brake):
 	street_figures.clear()
 	var marks={}
 	for item in layers[2]: details(item[1],item[2],s,marks)
+	var gap=s.ribbon_gap()
+	if gap<780:
+		var center=s.city.center()+s.city.heading*gap+s.city.lane*s.city.side
+		var tint=MINT if gap<=153 else GOLD
+		for i in [-1,0,1]:
+			var mark=center+s.city.heading*i*32
+			var tip=screen(mark+s.city.heading*25)
+			for side in [-1,1]:
+				draw_line(screen(mark+s.city.lane*side*51),tip,Color(tint,.87),6,true)
 	var dest=screen(s.target())
 	if dest.distance_to(mid)<650:
 		halo(dest,116,MINT)

@@ -175,7 +175,7 @@ func pause_game():
 	if mode=="ride":
 		autosave()
 		map_note=""
-		zoom_map=false
+		zoom_map=true
 		frame_map()
 		chosen_alt=nav.has_alternative(s.city)
 		change("map")
@@ -546,7 +546,7 @@ func end_view():
 		for k in 5:
 			var line=[s.TITLES[i],stamp(s.times[i]),stamp(s.required_stops[i]),str(s.hits[i]),stamp(bests[i]) if bests.size()>i else "—"][k]
 			label_at(Vector2([43,307,453,617,787][k],301+i*29),line,17)
-	fit(Vector2(43,390),"Banco %d s     •     Cassa %d × 3 s     •     Frenate assistite %d     •     %s"%[s.service_time,s.broken,s.city.interventions,"Rilasci perfetti %d"%s.combos],16,875,MINT)
+	fit(Vector2(43,390),"Banco %d s     •     Cassa %d × 3 s     •     Frenate assistite %d     •     %s"%[s.service_time,s.broken,s.city.interventions,"Rilasci %d   •   Segni %d"%[s.combos,s.marks_hit[0]+s.marks_hit[1]+s.marks_hit[2]]],16,875,MINT)
 	button(Vector2(40,413),273,"Riprova la notte")
 	button(Vector2(337,413),282,"Riparti dal bivio",MINT)
 	button(Vector2(643,413),275,"Cambia notte",PAPER)
@@ -607,6 +607,19 @@ func hud():
 	elif s.city.waiting!="": hint=s.city.waiting
 	elif s.city.blocked(s.city.b)!="" and s.city.distance-s.city.along<450: hint="FRENA    /    "+s.city.blocked(s.city.b)
 	if s.leg==1 and s.balance<.35 and s.tip<=0: hint="Cassa instabile! Rallenta sotto i 17 km/h."
+	var gap=s.ribbon_gap()
+	if gap<700 and s.city.waiting=="" and s.tip<=0:
+		var ready=gap<=153
+		card(288,149,384,51,INK)
+		var action=s.ribbon_action()
+		if action=="Premi SPINTA" and turbo: action="Rilascia e ripremi SPINTA"
+		fit(Vector2(480,177),action+("   ORA!" if ready else "   sul verde"),18,368,MINT if ready else GOLD,true)
+		slab(Vector2(301,186),358,5,Color("515467"))
+		slab(Vector2(538,186),121,5,MINT)
+		slab(Vector2(301+354*clampf((700-gap)/826,0,1),182),5,13,PAPER)
+	elif s.mark_flash>0:
+		card(291,148,378,42,INK)
+		fit(Vector2(480,175),s.mark_result+"   ×"+str(s.streak),17,365,MINT,true)
 	if hint!="":
 		card(161,101,638,40,Color("191d32ee"))
 		fit(Vector2(480,127),hint,16,612,PAPER,true)

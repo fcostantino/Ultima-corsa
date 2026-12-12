@@ -130,7 +130,6 @@ func run():
 	if g.s.city.guided:
 		stop_test("Manual steering switch failed")
 		return
-	tap(5,Vector2(100,495))
 	if not g.zoom_map:
 		stop_test("Missing district overview")
 		return

@@ -65,6 +65,13 @@ var hits_at_reel := 0
 var lid_time := 0.0
 var coast := 0.0
 var reel_bonus := 0
+var streak := 0
+var marks_hit := [0,0,0]
+var mark_result := ""
+var mark_flash := 0.0
+var last_turbo := false
+var last_power := false
+var attempted := {}
 var surge := false
 var combos := 0
 var flash := 0.0
@@ -187,7 +194,7 @@ func loose_lid(dt:float,gas:bool,turbo:bool):
 	lid_time-=dt
 	coast=coast+dt if not gas and not turbo else 0.0
 	if coast>=1:
-		reel_bonus=8
+		reel_bonus+=8
 		lid_time=-1
 		tell("Ida  /  Presa! Niente riavvolgimento. Hai 8 s in più per il 3.")
 		cue=0
@@ -271,6 +278,55 @@ func encore(at_stop,speed):
 	elif ending=="Club": tell("Lea  /  Ultimo metro. Frena al club, ti tengo la porta!")
 	else: tell("Teo  /  Gira per via Balilla e frena nel cortile. Ho fatto posto.")
 
+# Long blocks carry one or two one-shot timing windows. The seed belongs
+# to the street and night, so retries are learnable and cannot farm a loop.
+func ribbon_gap():
+	if city.distance<1210 or lid_time>0: return INF
+	var count=2 if city.distance>2800 else 1
+	for slot in count:
+		var key=Vector3i(city.a,city.b,leg*2+slot)
+		if attempted.has(key): continue
+		var variation=((city.b+night*3+slot*7+leg)%5-2)*.028
+		return city.distance*((slot+1.0)/(count+1.0)+variation)-city.along
+	return INF
+
+func ribbon_action():
+	if leg==1: return "Lascia il gas"
+	if leg==2 and stage%2==0: return "Lascia il gas"
+	return "Premi SPINTA"
+
+func ribbons(dt,gas,brake,turbo):
+	mark_flash=maxf(0,mark_flash-dt)
+	var release=last_power and not (gas or turbo)
+	var pulse=turbo and not last_turbo
+	last_power=gas or turbo
+	last_turbo=turbo
+	var gap=ribbon_gap()
+	if gap>153: return
+	var ok=gap>=-126 and bike.v.length()>75 and not brake and (pulse if ribbon_action()=="Premi SPINTA" else release)
+	if not ok and gap>=-126: return
+	var slot=1 if attempted.has(Vector3i(city.a,city.b,leg*2)) else 0
+	attempted[Vector3i(city.a,city.b,leg*2+slot)]=true
+	if not ok:
+		streak=0
+		return
+	streak+=1
+	marks_hit[leg]+=1
+	cue=0
+	mark_flash=1.6
+	bike.charge=minf(1,bike.charge+.35)
+	bike.cooldown=0
+	if leg==0:
+		reel_bonus+=1
+		mark_result="Fotogramma!   +1 s per il tram"
+	elif leg==1:
+		balance=1
+		mark_result="Cassa stabile   •   Spinta +35%"
+	else:
+		if stage==0: margin+=2
+		else: rush+=2
+		mark_result="A tempo!   +2 s"
+
 func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 	cue=-1
 	bell=false
@@ -292,6 +348,7 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 		brake=true
 		gas=false
 		turbo=false
+	ribbons(dt,gas,brake,turbo)
 	# Arcade pace scales street motion, never the deadline or stop timer.
 	flash=maxf(0,flash-dt)
 	if surge and not turbo and not brake and bike.charge>=.18 and bike.charge<=.38:
@@ -336,7 +393,7 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 const SAVE_KEYS = ["night","leg","stage","left","elapsed","split","times","hits","idle","lengths",
 	"balance","hold","sync","tip","rush","stars","message","remaining","close","selected",
 	"broken","early","delivered","choice_pending","choice","ending","margin","result_text",
-	"combos","surge","flash","lid_time","coast","reel_bonus","service_time","required_stops","assist_at_reel","hits_at_reel","low_warning","final_warning","late_warning"]
+	"attempted","last_turbo","last_power","marks_hit","streak","mark_result","mark_flash","combos","surge","flash","lid_time","coast","reel_bonus","service_time","required_stops","assist_at_reel","hits_at_reel","low_warning","final_warning","late_warning"]
 const BIKE_KEYS = ["p","v","nose","lean","charge","boost","cooldown","impact","wet"]
 const CITY_KEYS = ["a","b","along","lateral","clock","waiting","interventions","tram_hits","crossed","last_block","committed","trams","in_stop",
 	"intended_exit","input_grace","previous_tangent","approach_radius","mandatory_wait","steer_input","back_held","guided"]
