@@ -3,27 +3,27 @@ extends RefCounted
 const City = preload("res://city.gd")
 const NIGHTS = ["Prova generale","Pavé bagnato","Mercato","Ultimo tram","Prima in sala"]
 const TITLES = ["Il film di Ida","Porcellana","Le chiavi del 3"]
-const STOPS = ["Bertacchi","San Gottardo","Via Pavia","Cinema Sforza"]
-const CAFES = ["Gorizia","Darsena","Lagrange","XXIV Maggio"]
-const ROUTE = [867,51,744,48]
-const BARS = [780,1024,51,936]
-const ENCORE = [868,515,833,836]
+const STOPS = ["Bertacchi","Via Pavia","Conchetta","Cinema Torricelli"]
+const CAFES = ["Gorizia","Darsena","Largo Mahler","XXIV Maggio"]
+const ROUTE = [867,744,489,64]
+const BARS = [780,1024,119,936]
+const ENCORE = [868,515,166,836]
 const COURTYARD = 437
 const OPENING = [
 	"Ida  /  Mia sorella Lea suona nel film. Recuperi i tre rulli?",
 	"Ida  /  Il pavé è bagnato. Anticipa le frenate col proiettore carico.",
 	"Ida  /  Smontano il mercato. Occhio agli incroci sul corso.",
 	"Ida  /  Stasera il 3 finisce prima. Lea conta su di noi.",
-	"Ida  /  Sala piena. Per la stella porta i rulli in cinque minuti."
+	"Ida  /  Sala piena. Per la stella porta i rulli in due minuti."
 ]
 const REELS = [
 	"Ida  /  La prima scena? Qui sul corso. Lo riconosci?",
 	"Ida  /  Quel fischio sul secondo rullo è il tram di papà.",
 	"Ida  /  L’ultimo è muto. Stasera la musica la fa Lea."
 ]
-const WINDOWS = [162,168,155,132,157]
+const WINDOWS = [101,108,109,82,103]
 const SERVICE = [2,14,32,2,24]
-const CLOSING = [187,206,196,181,174]
+const CLOSING = [162,166,156,151,154]
 
 var city = City.new()
 var nav = city.nav
@@ -62,6 +62,12 @@ var service_time := 0
 var required_stops := [0.0,0.0,0.0]
 var assist_at_reel := 0
 var hits_at_reel := 0
+var lid_time := 0.0
+var coast := 0.0
+var reel_bonus := 0
+var surge := false
+var combos := 0
+var flash := 0.0
 var low_warning := false
 var final_warning := false
 var late_warning := false
@@ -102,7 +108,7 @@ func tell(line:String,seconds=4.0):
 	remaining=seconds
 
 func choice_seconds() -> int:
-	return WINDOWS[night]
+	return WINDOWS[night]+reel_bonus
 
 func signature_seconds() -> int:
 	return SERVICE[night]
@@ -126,7 +132,8 @@ func countdown(seconds:float):
 
 func objective() -> String:
 	if leg==0:
-		if night==4: return "Rulli %d/3   •   Prima %s"%[stage,countdown(300-elapsed)]
+		if lid_time>0: return "Lascia il gas  %.1f / 1 s  •  %d s"%[coast,ceili(lid_time)]
+		if night==4: return "Rulli %d/3   •   Prima %s"%[stage,countdown(120-elapsed)]
 		return "Rulli %d/3   •   %d passaggi puliti"%[stage,early]
 	if leg==1:
 		if hold>0: return "Consegna   %.1f / 1,2 s"%hold
@@ -139,6 +146,7 @@ func objective() -> String:
 
 func progress() -> float:
 	if leg==3: return 1.0
+	if lid_time>0: return coast
 	if leg==0: return stage/4.0
 	if leg==1: return balance
 	if stage==0: return sync*.5 if sync>0 else clampf(margin/choice_seconds(),0,1)
@@ -164,11 +172,28 @@ func reel():
 	bike.cooldown=0
 	stage+=1
 	if stage==4:
-		if early==4 and (night!=4 or elapsed<=300): stars+=1
+		if early==4 and (night!=4 or elapsed<=120): stars+=1
 		balance=1
 		finish_leg()
 	else:
 		tell(REELS[stage-1],5)
+
+func loose_lid(dt:float,gas:bool,turbo:bool):
+	if stage!=2 or lid_time<0: return
+	if lid_time==0:
+		if remaining>0: return
+		lid_time=9
+		tell("Ida  /  Si apre la latta! Lascia il gas per un secondo.",5)
+	lid_time-=dt
+	coast=coast+dt if not gas and not turbo else 0.0
+	if coast>=1:
+		reel_bonus=8
+		lid_time=-1
+		tell("Ida  /  Presa! Niente riavvolgimento. Hai 8 s in più per il 3.")
+		cue=0
+	elif lid_time<=0:
+		lid_time=-1
+		tell("Ida  /  Pellicola da riavvolgere. Me ne occupo io.")
 
 func porcelain(dt,at_stop,hit,old_speed):
 	var fragile=choice==1
@@ -242,7 +267,7 @@ func encore(at_stop,speed):
 		if rush<0: result_text="Bis acustico al club. Ida accende la sala." if ending=="Club" else "Bis in cortile. La sala è già chiusa."
 		finish_leg()
 	elif stage==2: tell("Lea  /  Cavi a bordo. In via Pavia c’è una chitarra per te.")
-	elif stage==3: tell("Ida  /  Il fonico ha il proiettore. Ti aspetta in via Tabacchi.")
+	elif stage==3: tell("Ida  /  Il fonico ha il proiettore. Ti aspetta in via Brioschi.")
 	elif ending=="Club": tell("Lea  /  Ultimo metro. Frena al club, ti tengo la porta!")
 	else: tell("Teo  /  Gira per via Balilla e frena nel cortile. Ho fatto posto.")
 
@@ -267,7 +292,20 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 		brake=true
 		gas=false
 		turbo=false
-	var hit=city.step(bike,dt,aim,gas,brake,turbo)
+	# Arcade pace scales street motion, never the deadline or stop timer.
+	flash=maxf(0,flash-dt)
+	if surge and not turbo and not brake and bike.charge>=.18 and bike.charge<=.38:
+		bike.charge+=.5
+		combos+=1
+		flash=1.1
+		cue=0
+	surge=turbo and not brake and bike.cooldown<=0 and bike.charge>0 and speed>=140 and city.waiting==""
+	var hit=city.step(bike,dt*(2.25 if surge else 1.65),aim,gas,brake,turbo)
+	if surge and not hit and bike.v.length()>135:
+		bike.boost=true
+		bike.charge=maxf(0,bike.charge-dt*.24)
+		if bike.charge<=0: bike.cooldown=5
+	else: surge=false
 	var near=false
 	for car in city.trams:
 		if bike.p.distance_to(car.p)<430: near=true
@@ -282,7 +320,10 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 		else: idle[leg]+=dt
 	var at_stop=city.b==goal() and city.distance-city.along<115
 	if leg==0:
-		if at_stop: reel()
+		loose_lid(dt,gas,turbo)
+		if at_stop:
+			if stage==2: lid_time=-1
+			reel()
 	elif leg==1: porcelain(dt,at_stop,hit,speed)
 	elif stage==0: handoff(dt,at_stop)
 	else:
@@ -295,10 +336,10 @@ func step(dt:float,aim:Vector2,gas:bool,brake:bool,turbo:bool):
 const SAVE_KEYS = ["night","leg","stage","left","elapsed","split","times","hits","idle","lengths",
 	"balance","hold","sync","tip","rush","stars","message","remaining","close","selected",
 	"broken","early","delivered","choice_pending","choice","ending","margin","result_text",
-	"service_time","required_stops","assist_at_reel","hits_at_reel","low_warning","final_warning","late_warning"]
+	"combos","surge","flash","lid_time","coast","reel_bonus","service_time","required_stops","assist_at_reel","hits_at_reel","low_warning","final_warning","late_warning"]
 const BIKE_KEYS = ["p","v","nose","lean","charge","boost","cooldown","impact","wet"]
 const CITY_KEYS = ["a","b","along","lateral","clock","waiting","interventions","tram_hits","crossed","last_block","committed","trams","in_stop",
-	"intended_exit","input_grace","previous_tangent","approach_radius","mandatory_wait"]
+	"intended_exit","input_grace","previous_tangent","approach_radius","mandatory_wait","steer_input","back_held","guided"]
 
 func snapshot() -> Dictionary:
 	var data={"schema":4,"shift":{},"bike":{},"city":{},"safe":nav.safe}

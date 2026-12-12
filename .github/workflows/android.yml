@@ -57,6 +57,7 @@ jobs:
           godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/import.log; then exit 1; fi
           godot --headless --path godot --script res://tests/traffic.gd
+          timeout 45 godot --headless --path godot --script res://tests/crossings.gd
           timeout 120 godot --headless --path godot --script res://tests/resume.gd 2>&1 | tee resume.log
           grep -q 'PASS resume' resume.log
           timeout 120 godot --headless --path godot --script res://tests/context_test.gd 2>&1 | tee context_test.log
@@ -188,5 +189,5 @@ jobs:
         run: |
           sha256sum Ultima-Corsa.apk Ticinese.mp4 | tee SHA256SUMS
           tag="ticinese-${GITHUB_SHA:0:8}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Ticinese / $tag" --notes "0.4.0 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Dati © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Ticinese / $tag" --notes "0.5.0 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Dati © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'

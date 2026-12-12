@@ -95,6 +95,10 @@ var index_ready=false
 var roof_validity={}
 var district_cell=Vector2i(-2000,-2000)
 var district_items=[]
+var crosswalk_axes={}
+var walker_cycles={}
+var walker_city_id=0
+var street_figures=[]
 var rain_strokes=PackedVector2Array()
 
 func geo_points(row,start):
@@ -123,6 +127,14 @@ func index_city(nav):
 	for i in Geo.SEGS.size():
 		var e=Geo.SEGS[i]
 		index_item(2,i,PackedVector2Array([nav.points[e[0]],nav.points[e[1]]]))
+		# Anchor both kerbs and their furniture to the same edge throughout
+		# the ride, independently of cell iteration order and rider heading.
+		var width=117 if e[2]==100 else (89 if e[5] else 65)
+		var heading=nav.points[e[0]].direction_to(nav.points[e[1]])
+		for n in [e[0],e[1]]:
+			if not City.crossing(n): continue
+			if not crosswalk_axes.has(n) or crosswalk_axes[n][1]<width:
+				crosswalk_axes[n]=[heading,width]
 	for i in Geo.RAILS.size(): index_item(3,i,geo_points(Geo.RAILS[i],0))
 	for i in Geo.RIVERS.size(): index_item(0,i,geo_points(Geo.RIVERS[i],1))
 	index_ready=true
@@ -244,24 +256,71 @@ func details(id,pts,s,marks):
 		marks[n]=true
 		var p=s.nav.points[n]
 		if not Rect2(-160,-140,1280,820).has_point(screen(p)): continue
-		var dir=t
-		if n==s.city.b: dir=s.city.heading
+		var dir=crosswalk_axes[n][0]
+		var span=crosswalk_axes[n][1]
 		var across=dir.orthogonal()
-		for k in range(-w+10,w,19):
+		for k in range(-span+10,span,19):
 			var q=p+across*k
 			draw_line(screen(q-dir*22),screen(q+dir*22),Color("b0a49b"),7*zoom)
-		var phase=s.city.phase(n)
-		var traffic_light=screen(p+across*(w+2))
+		var signal_pole=p+across*(span+7)
+		var halt=s.city.blocked(n)!=""
 		if Geo.NODES[n][2]==2:
-			draw_line(traffic_light,traffic_light-Vector2(0,72),INK,5)
-			slab(traffic_light-Vector2(11,96),22,48,INK)
-			draw_circle(traffic_light-Vector2(0,85 if s.city.blocked(n)!="" else 59),7,RED if s.city.blocked(n)!="" else MINT)
-		var f=clampf((phase-1)/5,0,1)
-		if s.city.committed==n: f=0.0
-		if n%2: f=1-f
-		person(screen(p+across*lerpf(-w-13,w+13,f)),id,false,s.city.pedestrian(n),false)
+			street_figures.append([signal_pole,1,halt])
+		var walk=walker_fraction(s.city,n,p)
+		var feet=p+across*lerpf(-span-15,span+15,walk)
+		street_figures.append([feet,0,n,false,walk>0.0 and walk<1.0,false])
 		if City.officer(n):
-			person(screen(p-across*(w+1)-dir*46),0,true,false,s.city.blocked(n)!="")
+			street_figures.append([p-across*(span+10)-dir*46,0,0,true,false,halt])
+
+func walker_fraction(city,n,p):
+	# A pedestrian keeps the same kerb until a whole walk window is free.
+	# Reserve the crossing from the nose through the tail of the 3, even
+	# when it is stationary. A tram travels at most 124 world units/s.
+	var phase=city.phase(n)
+	var cycle=floori((city.clock+n*1.71)/14.0)
+	var state=walker_cycles.get(n)
+	if state==null or state[0]!=cycle:
+		var from_right=n%2==1
+		if state!=null and state[0]+1==cycle:
+			from_right=state[1]!=state[2]
+		var clear=city.committed!=n
+		for car in city.trams:
+			var local=(p-car.p).rotated(-car.dir.angle())
+			if absf(local.y)<235 and local.x>=-160 and local.x<160+maxf(0,6-phase)*124:
+				clear=false
+				break
+		# The line wraps near the southern end. Don't launch a crossing
+		# in the coach's spawn footprint, even before it comes into view.
+		if p.distance_squared_to(city.track.get_point_position(0))<900*900:
+			for car in city.trams:
+				if city.track.get_baked_length()-car.s<maxf(0,6-phase)*124:
+					clear=false
+					break
+		state=[cycle,from_right,clear]
+		walker_cycles[n]=state
+	if phase<=1.0 and city.committed==n: state[2]=false
+	var f=clampf((phase-1)/5,0,1) if state[2] else 0.0
+	return 1.0-f if state[1] else f
+
+func draw_road_users(s,brake):
+	# Depth is measured at each figure's feet. The crossing can be
+	# between the rider and the tram, so a fixed order is not sufficient.
+	for car in s.city.trams: street_figures.append([car.p,2,car])
+	street_figures.append([s.bike.p,3])
+	street_figures.sort_custom(func(a,b): return a[0].y<b[0].y)
+	for item in street_figures:
+		var screen_point=screen(item[0])
+		match item[1]:
+			0: person(screen_point,item[2],item[3],item[4],item[5])
+			1:
+				draw_line(screen_point,screen_point-Vector2(0,72),INK,5)
+				slab(screen_point-Vector2(11,96),22,48,INK)
+				draw_circle(screen_point-Vector2(0,85 if item[2] else 59),7,RED if item[2] else MINT)
+			2:
+				carriage(item[2])
+				if item[0].y>s.bike.p.y and item[0].distance_to(s.bike.p)<190:
+					draw_arc(screen(s.bike.p)-Vector2(0,26),25,0,TAU,36,MINT,2)
+			3: rider(s.bike,brake)
 
 func speed_sign(p,value,r):
 	draw_circle(p,r,RED)
@@ -381,6 +440,10 @@ func district(s,brake):
 		if item[3].get_center().y<cam.y:
 			house(item[2],item[1],item[3])
 	local_landmarks()
+	if s.city.get_instance_id()!=walker_city_id:
+		walker_cycles.clear()
+		walker_city_id=s.city.get_instance_id()
+	street_figures.clear()
 	var marks={}
 	for item in layers[2]: details(item[1],item[2],s,marks)
 	var dest=screen(s.target())
@@ -390,15 +453,7 @@ func district(s,brake):
 		draw_arc(Vector2.ZERO,121*zoom,0,TAU,64,MINT,5,true)
 		draw_set_transform(Vector2.ZERO)
 		label_at(dest-Vector2(0,88),s.label(),18,MINT,true)
-	for car in s.city.trams:
-		if car.p.y<=s.bike.p.y: carriage(car)
-	rider(s.bike,brake)
-	for car in s.city.trams:
-		if car.p.y>s.bike.p.y:
-			carriage(car)
-			if car.p.distance_to(s.bike.p)<190:
-				draw_arc(screen(s.bike.p)-Vector2(0,26),25,0,TAU,36,MINT,2)
-
+	draw_road_users(s,brake)
 	if night_art==1: rainfall(s.bike.v)
 
 # Windows, flower boxes and wrought-iron balconies sit above the shutters.

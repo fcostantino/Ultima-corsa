@@ -18,6 +18,79 @@ func tap(id,p):
 	touch(id,p)
 	touch(id,p,false)
 
+func move_touch(id,p):
+	var drag = InputEventScreenDrag.new()
+	drag.index = id
+	drag.position = p
+	root.push_input(drag,true)
+
+func step_controls(ticks=1):
+	for i in ticks:
+		g.controls()
+		g.advance(Pilot.DT)
+
+func touch_error(reason):
+	push_error("Touch failure: %s. gas=%s boost=%s brake=%s aim=%s speed=%.1f" % [
+		reason,g.gas,g.turbo,g.brake,g.aim,g.s.bike.v.length()])
+	return false
+
+func test_touch():
+	const GAS = Vector2(854,452)
+	const BOOST = Vector2(855,319)
+	const UP = Vector2(105,344)
+	const RIGHT = Vector2(184,418)
+	var origin = g.s.bike.p
+	touch(2,BOOST)
+	step_controls(12)
+	if not g.gas or not g.turbo or not g.s.bike.boost or g.s.bike.p.distance_to(origin)<1 or g.s.bike.charge>=1:
+		return touch_error("SPINTA alone did not start the scooter")
+	step_controls(48)
+	var charge = g.s.bike.charge
+	step_controls(12)
+	if not g.gas or not g.turbo or not g.s.surge or absf(g.s.bike.v.length()-150)>.1 or g.s.bike.charge>=charge:
+		return touch_error("Held SPINTA must keep the arcade pace at 30 km/h")
+	for i in 145:
+		if g.s.surge and g.s.bike.charge<=.35: break
+		step_controls()
+	touch(2,Vector2.ZERO,false)
+	step_controls()
+	if g.turbo or g.gas or g.s.bike.v.length()>=150:
+		return touch_error("Throttle did not stop after releasing SPINTA")
+	if g.s.combos!=1 or g.s.bike.charge<.75:
+		return touch_error("Timed boost release did not refill charge")
+	g.start()
+	touch(1,UP)
+	touch(2,GAS)
+	step_controls(3)
+	if not g.gas or g.turbo or g.aim.y>-.8:
+		return touch_error("Missing simultaneous steering and gas")
+	var speed = g.s.bike.v.length()
+	touch(3,BOOST)
+	step_controls(3)
+	if not g.gas or not g.turbo or not g.s.bike.boost or g.aim.y>-.8 or g.s.bike.v.length()<=speed:
+		return touch_error("Three fingers must steer, accelerate and boost simultaneously")
+	touch(3,Vector2.ZERO,false)
+	step_controls()
+	if not g.gas or g.turbo or g.aim.y>-.8:
+		return touch_error("Releasing SPINTA lost GAS or steering")
+	move_touch(2,BOOST)
+	step_controls()
+	if not g.gas or not g.turbo or not g.s.bike.boost or g.aim.y>-.8:
+		return touch_error("Dragging GAS to SPINTA interrupted steering")
+	move_touch(1,RIGHT)
+	step_controls()
+	if not g.gas or not g.turbo or g.aim.x<.9:
+		return touch_error("Dragging steering while boosting failed")
+	touch(2,Vector2.ZERO,false)
+	step_controls()
+	if g.turbo or g.gas or g.aim.x<.9:
+		return touch_error("Releasing throttle lost steering")
+	touch(1,Vector2.ZERO,false)
+	step_controls()
+	if not g.fingers.is_empty() or g.aim!=Vector2.ZERO or g.gas or g.turbo or g.brake:
+		return touch_error("Residual inputs after release")
+	return true
+
 func drive_to(mode):
 	for tick in Pilot.MAX_STEPS:
 		if g.mode == mode: return true
@@ -44,32 +117,32 @@ func run():
 	if g.mode != "ride":
 		stop_test("Menu tap did not start game")
 		return
-	touch(1,Vector2(105,344))
-	touch(2,Vector2(854,452))
-	g.controls()
-	if not g.gas or g.aim.y > -.8:
-		stop_test("Missing simultaneous steering and gas")
+	if not test_touch():
+		quit(1)
 		return
-	var drag = InputEventScreenDrag.new()
-	drag.index = 2
-	drag.position = Vector2(855,319)
-	root.push_input(drag,true)
-	g.controls()
-	g.advance(Pilot.DT)
-	if not g.s.bike.boost or g.aim.y > -.8:
-		stop_test("Gas to turbo drag interrupted steering")
-		return
-	touch(2,Vector2.ZERO,false)
-	g.controls()
-	if g.turbo or g.aim.y > -.8:
-		stop_test("Independent finger release failed")
-		return
-	touch(1,Vector2.ZERO,false)
+	print("PASS standing boost, held limiter, simultaneous gas and boost, drag, independent steering and release")
 	g.pause_game()
 	await process_frame
 	if g.mode != "map" or not g.fingers.is_empty():
 		stop_test("Pause did not clear contacts")
 		return
+	tap(5,Vector2(790,115))
+	if g.s.city.guided:
+		stop_test("Manual steering switch failed")
+		return
+	tap(5,Vector2(100,495))
+	if not g.zoom_map:
+		stop_test("Missing district overview")
+		return
+	tap(5,g.map_pos(g.nav.points[38]))
+	if g.nav.pin!=38 or g.nav.pin not in g.nav._path_ids or g.nav.path[-1]!=g.s.target():
+		stop_test("Touch waypoint did not join the itinerary")
+		return
+	tap(5,Vector2(232,495))
+	if g.nav.pin!=-1:
+		stop_test("Waypoint stuck")
+		return
+	print("PASS map, tap waypoint, remove and manual steering")
 	if g.nav.has_alternative(g.s.city):
 		tap(4,Vector2(490,500))
 		if not g.nav.safe or g.nav.path.size() < 2:

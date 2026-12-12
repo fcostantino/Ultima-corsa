@@ -12,6 +12,7 @@ var points = PackedVector2Array()
 var links = []
 var incoming = []
 var safe = false
+var pin = -1
 var cached_safe = false
 var end = -1
 var via = {}
@@ -77,16 +78,44 @@ func _tree(goal,quiet):
 	_trees[key]={"via":exits, "lengths":lengths, "stops":stops}
 	return _trees[key]
 
+func set_pin(node,goal,point):
+	pin=point
+	last=-1
+	refresh(node,goal)
+	return pin>=0
+
 func refresh(node,goal):
+	if goal!=end or node==pin or node==goal: pin=-1
 	if goal!=end or cached_safe!=safe:
 		end=goal
 		cached_safe=safe
 		last=-1
-		var active=_tree(goal,safe)
-		via=active.via
-		distances=active.lengths
+
 	if last==node: return
 	last=node
+	var active=_tree(goal,safe)
+	via=active.via
+	distances=active.lengths
+	if pin>=0:
+		# Join two directed paths only if no intersection would be visited twice.
+		var first=_tree(pin,safe)
+		var cursor=node
+		var prefix=[]
+		while first.via.has(cursor):
+			prefix.append(cursor)
+			cursor=first.via[cursor]
+		var valid=cursor==pin and active.lengths.has(pin)
+		while valid:
+			if cursor in prefix: valid=false
+			if not active.via.has(cursor): break
+			cursor=active.via[cursor]
+		if valid:
+			via=via.duplicate()
+			distances=distances.duplicate()
+			for n in prefix:
+				via[n]=first.via[n]
+				distances[n]=first.lengths[n]+active.lengths[pin]
+		else: pin=-1
 	_approach=-1
 	path.clear()
 	_path_ids.clear()

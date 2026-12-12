@@ -37,7 +37,9 @@ func seek(take,dt):
 func _physics_process(dt):
 	match frame:
 		90: game.start()
-		348: seek("TRAM",dt)
+		300: game.pause_game()
+		426: game.pause_game()
+		448: seek("TRAM",dt)
 		590: seek("TEO",dt)
 		894: seek("CHOICE",dt)
 		1152:
@@ -46,7 +48,7 @@ func _physics_process(dt):
 		1434: seek("LEA",dt)
 		1824: seek("END",dt)
 	drive(dt)
-	if frame in [24,212,532,762,981,1292,1584,1904,2050]:
+	if frame in [24,212,357,532,762,981,1292,1584,1904,2050]:
 		RenderingServer.frame_post_draw.connect(snap.bind(frame),CONNECT_ONE_SHOT)
 	if frame == 2110:
 		for voice in game.audio.get_children():

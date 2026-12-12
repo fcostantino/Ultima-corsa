@@ -35,6 +35,9 @@ var input_grace = 0.0
 var previous_tangent = Vector2.RIGHT
 var approach_radius = 0.0
 var mandatory_wait = 0.0
+var guided = true
+var steer_input = 0.0
+var back_held = 0.0
 
 func _init():
 	for i in LINE.size():
@@ -49,6 +52,7 @@ func _init():
 
 func enter(u,v):
 	previous_tangent=heading
+	back_held=0.0
 	intended_exit=-1
 	input_grace=0.0
 	a=u
@@ -127,7 +131,7 @@ func run_trams(dt,bike):
 		if car.rest>0:
 			car.rest-=dt
 			in_stop=true
-		elif not (local.x>0 and local.x<HALF.x+28 and absf(local.y)<HALF.y+3):
+		elif not (local.x>HALF.x-1 and local.x<HALF.x+28 and absf(local.y)<HALF.y+3):
 			var before=car.s
 			car.s+=dt*124
 			if before<platform and car.s>=platform:
@@ -154,31 +158,31 @@ func collide(old,pos):
 # Only legal outgoing edges compete for the stick. A short hold keeps the
 # chosen side street selected if the thumb lifts just before the junction.
 func _select_exit(aim,remain,dt):
-	var pick=nav.choose(a,b,aim)
-	var reverse=nav.links[b].has(a)
-	var choices=nav.links[b].size()-int(reverse)
-	if choices==1 and nav.via.has(b) and nav.via[b]!=a:
-		# Keep following bends before the actual fork. Holding the arrow for
-		# a later turn must not trigger a reversal on an intermediate node.
-		if aim.dot(heading)>-.94 or aim.dot(nav.guidance(self))>.85:
-			return nav.via[b]
-	if aim!=Vector2.ZERO and nav.via.has(b):
-		var suggested=nav.via[b]
-		var match_score=aim.dot(nav.points[b].direction_to(nav.points[suggested]))
-		var actual_score=aim.dot(nav.points[b].direction_to(nav.points[pick]))
-		if match_score>.84 and actual_score-match_score<.025: pick=suggested
-	if remain>Route.PREVIEW: return pick
+	var exits=nav.links[b]
+	var guided_exit=nav.via.get(b,-1)
 	input_grace=maxf(0,input_grace-dt)
-	if aim!=Vector2.ZERO:
-		# A diagonal used to change lane must not trigger an unintended U-turn.
-		if pick==a and choices>0 and aim.dot(heading)>-.84:
+	var has_stick=aim.length_squared()>.0256
+	var pulling_back=has_stick and aim.dot(heading)<-.93
+	back_held=back_held+dt if pulling_back else 0.0
+	if not has_stick:
+		if input_grace>0 and intended_exit>=0: return intended_exit
+		if guided and guided_exit>=0: return guided_exit
+		return nav.choose(a,b,Vector2.ZERO)
+	# A held heading into a bend should not select a reverse link. At a
+	# fork a deliberate pull-back or a signed U-turn still remains possible.
+	var pick=nav.choose(a,b,aim)
+	if pick==a and exits.size()>1:
+		if not pulling_back or (guided_exit!=a and back_held<.32):
 			pick=nav.choose(a,b,heading)
+	# Small thumb jitter near a fork must not alternate between branches.
+	# Always accept a deliberate, exact heading, including the replay pilot.
+	if remain<=Route.PREVIEW:
+		if input_grace>0 and intended_exit>=0 and intended_exit!=pick and intended_exit!=a:
+			var prior=aim.dot(nav.points[b].direction_to(nav.points[intended_exit]))
+			var candidate=aim.dot(nav.points[b].direction_to(nav.points[pick]))
+			if candidate<.997 and candidate-prior<.085: pick=intended_exit
 		intended_exit=pick
-		input_grace=.48
-	elif input_grace>0 and intended_exit>=0:
-		pick=intended_exit
-	elif choices<=1 and distance<190 and nav.via.has(b):
-		pick=nav.via[b]
+		input_grace=.38
 	return pick
 
 func step(bike,dt,aim,gas,brake,turbo):
@@ -189,12 +193,15 @@ func step(bike,dt,aim,gas,brake,turbo):
 	var old=bike.p
 	var rail=street=="Corso San Gottardo"
 	var remain=distance-along
-	var steer=aim.dot(lane)
+	# A small neutral band and a low-pass filter isolate lane placement
+	# from thumb wobble. Ease the offset out as the rider commits to a turn.
+	var raw=aim.dot(lane) if aim.dot(heading)>.38 else 0.0
+	var steer=signf(raw)*maxf(0,absf(raw)-.08)/.92
+	steer_input=lerpf(steer_input,steer,1.0-exp(-dt*(9.0 if wet else 13.0)))
+	var room=smoothstep(65.0,170.0,remain)
 	var wanted=side if rail else side*minf(1,remain/180)
-	# Follow the street tangent, allowing lateral positioning before a turn.
-	if aim.dot(heading)>.45 and remain>150:
-		wanted=clampf(wanted+steer*(78 if rail else 35),-47,99 if rail else 51)
-	var dir=(heading+lane*clampf((wanted-lateral)/70,-.7,.7)).normalized()
+	wanted=clampf(wanted+steer_input*room*(82 if rail else 38),-47,99 if rail else 51)
+	var dir=(heading+lane*clampf((wanted-lateral)/64,-.75,.75)).normalized()
 	var stop=blocked(b)
 	var stop_line=maxf(2,distance-75)
 	if along>stop_line+.1 and stop=="": committed=b
@@ -225,7 +232,8 @@ func step(bike,dt,aim,gas,brake,turbo):
 			dir=dir.rotated(-previous_tangent.angle_to(heading)*.5*(1.0-smoothstep(0.0,approach_radius,along)))
 	bike.step(dt,dir,gas and not auto_brake,brake or auto_brake,turbo and not auto_brake,rail,cap)
 	var moved=maxf((bike.p-old).dot(heading),bike.v.length()*dt*.43)
-	lateral=move_toward(lateral,wanted,bike.v.length()*dt*.6)
+	var adjust=lerpf(lateral,wanted,1-exp(-dt*(6.5 if wet else 9.0)))
+	lateral=move_toward(lateral,adjust,bike.v.length()*dt*.67)
 	along+=maxf(0,moved)
 	if approaching and along>=stop_line:
 		along=stop_line
