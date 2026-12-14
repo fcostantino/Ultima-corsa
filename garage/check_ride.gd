@@ -16,6 +16,7 @@ func drag(id,x,y):
 func step(n):
 	for i in n:ride._physics_process(1./60)
 func test():
+	root.size=Vector2i(2400,1080)
 	ride=load("res://ride.tscn").instantiate()
 	root.add_child(ride)
 	ride.set_physics_process(false)
