@@ -30,21 +30,21 @@ func _ready():
 	camera.fov = 29
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("8497ae")
+	env.background_color = Color("535f74")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("d3defa")
-	env.ambient_light_energy = 0.69
+	env.ambient_light_energy = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	camera.environment = env
-	light_at(Vector3(4,6,3),Color("ffdfbc"),2.1,true)
-	light_at(Vector3(-3,2,-4),Color("ffd19a"),2.25,false)
-	light_at(Vector3(-2,1,3),Color("acd7ff"),0.54,false)
+	light_at(Vector3(4,6,3),Color("ffdfbc"),0.85,true)
+	light_at(Vector3(-3,2,-4),Color("ffd19a"),0.86,false)
+	light_at(Vector3(-2,1,3),Color("acd7ff"),0.24,false)
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(180,180)
 	floor_mesh.mesh = plane
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("535f74")
+	mat.albedo_color = Color("313b51")
 	mat.roughness = 1
 	floor_mesh.material_override = mat
 	add_child(floor_mesh)
