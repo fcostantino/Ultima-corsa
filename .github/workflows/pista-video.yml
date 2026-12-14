@@ -1,0 +1,43 @@
+name: Pista video
+on:
+  push:
+    branches: [studio/parchetto-3d]
+    paths: ['work/run_video.gd','.github/workflows/pista-video.yml']
+permissions:
+  contents: read
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o g48.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  g48.zip" | sha256sum -c -
+          unzip -q g48.zip
+          mv Godot_v4.8-stable_linux.x86_64 engine
+          cp work/run_video.gd garage/movie_tmp.gd
+          ./engine --headless --path garage --editor --import
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./engine --path garage --resolution 960x540 --write-movie "$PWD/test.avi" --fixed-fps 24 --quit-after 320 --script res://movie_tmp.gd 2>&1 | tee video.log
+          grep -q 'MOVIE 4' video.log
+          ffmpeg -loglevel error -i test.avi -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart -c:a aac Pista.mp4
+          ffprobe -v error -show_entries stream=codec_name,duration Pista.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pista-video
+          path: Pista.mp4
+  share:
+    needs: clip
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pista-video
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.before }}
+        run: gh release upload "pista-${SOURCE:0:8}" Pista.mp4 --repo "$GITHUB_REPOSITORY"
