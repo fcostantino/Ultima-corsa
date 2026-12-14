@@ -5,7 +5,7 @@ const VIEWS = [
 	[Vector3(-0.05,1.04,0), 0., 0.05, 4.8],
 	[Vector3(-0.05,1.04,0), -0.85, 0.14, 4.8],
 	[Vector3(0.397,0.29,0), 0.76, 0.16, 1.65],
-	[Vector3(-0.14,1.65,0), 0.78, 0.15, 1.8]
+	[Vector3(-0.10,1.68,0), 1.94, 0.10, 1.8]
 ]
 var camera := Camera3D.new()
 var index := 0
@@ -25,7 +25,8 @@ func light_at(pos: Vector3, color: Color, power: float, shadow: bool):
 	light.shadow_bias = 0.025
 
 func _ready():
-	add_child(preload("res://rider.glb").instantiate())
+	add_child(preload("res://scooter.glb").instantiate())
+	add_child(preload("res://kinki.glb").instantiate())
 	add_child(camera)
 	camera.fov = 29
 	var env := Environment.new()
