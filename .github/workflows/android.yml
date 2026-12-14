@@ -51,25 +51,10 @@ jobs:
             "$ANDROID_HOME" "$JAVA_HOME" > "$settings/editor_settings-4.3.tres"
       - name: Import and test the game
         run: |
-          godot --headless --path godot --script res://tests/bake.gd
-          test -s godot/voice2.res
           godot --headless --path godot --editor --import 2>&1 | tee build/import.log
-          godot --headless --path godot --script res://tests/block.gd 2>&1 | tee -a build/import.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/import.log; then exit 1; fi
-          godot --headless --path godot --script res://tests/traffic.gd
-          timeout 45 godot --headless --path godot --script res://tests/crossings.gd
-          timeout 45 godot --headless --path godot --script res://tests/rhythm.gd 2>&1 | tee rhythm.log
-          grep -q "RHYTHM marks=" rhythm.log
-          timeout 120 godot --headless --path godot --script res://tests/resume.gd 2>&1 | tee resume.log
-          grep -q 'PASS resume' resume.log
-          timeout 120 godot --headless --path godot --script res://tests/context_test.gd 2>&1 | tee context_test.log
-          grep -q 'CONTEXT .* true' context_test.log
-          timeout 120 godot --headless --path godot --script res://tests/circuit.gd 2>&1 | tee circuit.log
-          grep -q 'PASS 10 shifts' circuit.log
-          timeout 90 godot --verbose --headless --path godot --script res://tests/smoke.gd 2>&1 | tee build/smoke.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' build/{import,smoke}.log; then
-            exit 1
-          fi
+          godot --headless --path godot --script res://tests/free_test.gd 2>&1 | tee build/test.log
+          grep -q 'PASS free ride' build/test.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load" build/*.log; then exit 1; fi
       - name: Export and verify Android APK
         run: |
           godot --headless --path godot --export-debug Android "$GITHUB_WORKSPACE/build/Ultima-Corsa.apk"
@@ -97,16 +82,14 @@ jobs:
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o engine.zip
           unzip -q engine.zip
           mv Godot_v4.3-stable_linux.x86_64 engine
-          ./engine --headless --path godot --script res://tests/bake.gd
-          test -s godot/voice2.res
           ./engine --headless --path godot --editor --import 2>&1 | tee import.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" import.log; then exit 1; fi
-          timeout 60 ./engine --headless --path godot --script res://tests/smoke.gd 2>&1 | tee smoke.log
+          timeout 60 ./engine --headless --path godot --script res://tests/free_test.gd 2>&1 | tee smoke.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load' import.log smoke.log || exit 1
           which ffmpeg || (sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- update -qq && sudo apt-get install -y ffmpeg)
-          xvfb-run -a ./engine --path godot --resolution 960x540 --write-movie "$PWD/ride.avi" --fixed-fps 30 --quit-after 1080 --script res://tests/ride.gd 2>&1 | tee ride.log
-          grep -q 'TAKE CHOICE' ride.log
-          grep -q 'TAKE END' ride.log
+          xvfb-run -a ./engine --path godot --resolution 960x540 --write-movie "$PWD/ride.avi" --fixed-fps 30 --quit-after 1080 --script res://tests/free_movie.gd 2>&1 | tee ride.log
+          grep -q 'PASS video' ride.log
+          grep -q 'FREE764 ' ride.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load' ride.log; then exit 1; fi
           ffmpeg -loglevel error -i ride.avi -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart -c:a aac Ticinese.mp4
           ffprobe -v error -show_entries stream=codec_name,duration Ticinese.mp4
@@ -148,11 +131,11 @@ jobs:
             adb shell pidof com.fcostantino.ultimacorsa
             adb exec-out screencap -p > menu.png
             adb shell wm size
-            adb shell input tap 530 861
+            adb shell input tap 940 101
             sleep 6
             adb exec-out screencap -p > street.png
             adb shell pidof com.fcostantino.ultimacorsa
-            adb shell input swipe 1760 892 1760 892 1800
+            adb shell input swipe 1800 845 1800 845 1800
             adb exec-out screencap -p > drive.png
             sleep 3
             adb logcat -d -s godot | tee boot.log
@@ -191,5 +174,5 @@ jobs:
         run: |
           sha256sum Ultima-Corsa.apk Ticinese.mp4 | tee SHA256SUMS
           tag="ticinese-${GITHUB_SHA:0:8}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Ticinese / $tag" --notes "0.5.1 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Dati © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Parchetto / $tag" --notes "0.6.0 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Quartiere illustrato di fantasia. Tre mezzi, nessuna missione." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'

@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Ultima Corsa"
-run/main_scene="res://main.tscn"
+run/main_scene="res://free/demo.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Una notte di consegne a Milano. Un arcade narrativo per mobile."
 config/icon="res://icon.svg"
