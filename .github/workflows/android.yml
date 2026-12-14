@@ -174,5 +174,5 @@ jobs:
         run: |
           sha256sum Ultima-Corsa.apk Ticinese.mp4 | tee SHA256SUMS
           tag="ticinese-${GITHUB_SHA:0:8}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Parchetto / $tag" --notes "0.6.0 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Quartiere illustrato di fantasia. Tre mezzi, nessuna missione." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Parchetto / $tag" --notes "0.6.1 · ARM64 con firma debug. Video Godot 4.3 con comandi simulati. Quartiere illustrato di fantasia. Tre mezzi, nessuna missione." Ultima-Corsa.apk Ticinese.mp4 SHA256SUMS
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'

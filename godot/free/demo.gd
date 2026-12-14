@@ -32,6 +32,7 @@ var used=0
 var matte=ShaderMaterial.new()
 var pavement
 var grass
+var glow
 var font=ThemeDB.fallback_font
 
 func _ready():
@@ -45,6 +46,13 @@ func _ready():
 	matte.shader=shader
 	pavement=tile(false)
 	grass=tile(true)
+	var gradient=Gradient.new()
+	gradient.colors=PackedColorArray([Color.WHITE,Color("ffffff00")])
+	glow=GradientTexture2D.new()
+	glow.gradient=gradient
+	glow.fill=GradientTexture2D.FILL_RADIAL
+	glow.fill_from=Vector2(.5,.5)
+	glow.fill_to=Vector2(1.,.5)
 	texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
 	hud=Node2D.new()
 	add_child(hud)
@@ -179,7 +187,7 @@ func ellipse(w,h,c):
 
 func stamp(tex,src,base,height,flip=false,tilt=0.,opacity=1.,squash=1.):
 	var p=pt(base)
-	if p.x< -760 or p.x>1720 or p.y< -10 or p.y>1150: return
+	if p.x< -height*z or p.x>960+height*z or p.y< -10 or p.y>550+height*z: return
 	if pool.size()==used:
 		var obj=Sprite2D.new()
 		obj.material=matte
@@ -200,6 +208,58 @@ func stamp(tex,src,base,height,flip=false,tilt=0.,opacity=1.,squash=1.):
 	node.flip_h=flip
 	node.modulate=Color(1,1,1,opacity)
 
+func light(p,w,h,tint):
+	var size=Vector2(w,h)*z
+	draw_texture_rect(glow,Rect2(pt(p)-size*.5,size),false,tint)
+
+func lamp(x,y):
+	var base=pt(Vector2(x,y))
+	var top=base-Vector2(0,132)*z
+	draw_circle(base,6*z,INK)
+	draw_line(base,top,INK,4*z)
+	draw_line(top,top+Vector2(28,0)*z,INK,4*z)
+	top+=Vector2(28,5)*z
+	draw_circle(top,10*z,INK)
+	draw_circle(top+Vector2(0,3),7*z,SUN)
+	draw_texture_rect(glow,Rect2(top-Vector2(49,46),Vector2(98,98)),false,Color("ffc1579a"))
+
+func scenery():
+	# Details stay in world space while the camera rises.
+	for i in 245:
+		var x=159+fposmod(i*389.1,1390.)
+		var y=664+fposmod(i*93.1,541.)
+		if absf(x-camera.x)>700 or (x<735 and y<1065): continue
+		var tint=Color("dfaf6685") if i%4==0 else Color("93994090")
+		if y>884 and y<995: tint=Color("734a384a")
+		line(x,y,x+6,y-3,tint,2)
+		if i%6==0: line(x-2,y,x-5,y-10,Color("283d388c"),2)
+	for x in [125,757,1190,1700,2130,2600,3160,3550]:
+		if absf(camera.x-x)>770: continue
+		var y=103 if x!=1700 else 633
+		lamp(x,y)
+		light(Vector2(x,y),383,273,Color("ffaa533e"))
+	for x in [775,1200,1550]:
+		light(Vector2(x,790),382,293,Color("f7ad5242"))
+	for x in [927,1140,1440,2070,3060]:
+		var y=359 if x%2==0 else 1288
+		var v=Vector2(x,y)
+		oval(v,24,24,Color("302c3c"))
+		oval(v,20,20,Color("635665"))
+		for j in range(-10,16,6): line(x-12,y+j,x+12,y+j,INK,1)
+	for x in [135,930,1860,2610,3390]:
+		for i in 4:
+			line(x+i*42,1338,x+i*42+22,1317,Color("d9b685a8"),4)
+			line(x+i*42,1338,x+i*42+22,1359,Color("d9b685a8"),4)
+	# Public drinking fountain at the end of the park.
+	oval(Vector2(1435,1133),53,44,Color("334038"))
+	oval(Vector2(1435,1133),41,34,Color("658489"))
+	line(1435,1140,1435,1000,Color("172f32"),31)
+	line(1432,1140,1432,1000,Color("326455"),21)
+	line(1435,1020,1469,1020,Color("ac9457"),5)
+	line(1469,1020,1469,1133,Color("b1edf0a1"),2)
+	oval(Vector2(1435,1000),23,18,Color("25564b"))
+	oval(Vector2(1435,988),10,10,Color("829360"))
+
 func ground():
 	draw_rect(Rect2(0,0,960,540),Color("28253b"))
 	var corner=pt(Vector2(-900,-100))
@@ -208,7 +268,13 @@ func ground():
 	draw_set_transform(Vector2.ZERO)
 	for y in [0,2140]:
 		line(-150,y,3980,y,Color("cfad89"),7)
+	for x in range(-250,4080,180):
+		var tree=Vector2(x,2420+sin(x)*41)
+		stamp(Park,Rect2(802,0,734,534),tree,246)
 	for x in [0,3780]:
+		for y in range(40,2140,190):
+			if abs(camera.x-x)<730:
+				stamp(Park,Rect2(802,0,734,534),Vector2(x+(-145 if x==0 else 145),y+105),224)
 		box(x-14,0,28,2140,Color("c8aa89"))
 		for y in range(10,2140,120): box(x-14,y,28,57,Color("434055"))
 	box(0,-50,3780,176,Color("b5957c"))
@@ -223,7 +289,7 @@ func ground():
 		line(-700,y,4480,y,Color("bfad96"),5)
 		line(-700,y+4,4480,y+4,Color("766d7b"),2)
 	for x in range(220,3800,290):
-		for j in 4: oval(Vector2(x,65),175-j*26,158-j*23,Color("ffb64a12"))
+		light(Vector2(x,65),399,278,Color("ffb64a34"))
 	# Permeable park paths and two built blocks create three cross streets.
 	box(148,651,1410,565,Color("c3a484"))
 	draw_texture_rect(grass,Rect2(pt(Vector2(158,663)),Vector2(1388,540*pitch)*z),true)
@@ -265,30 +331,32 @@ func rider():
 		stamp(Front,Rect2(512 if dir.y>0 else 0,512*kind+34,512,452),base,height,false,tilt)
 	else:
 		var col=0 if absf(dir.y)<.405 else (1 if dir.y<0 else 2)
-		var src=Rect2(col*512,[0,341,686][kind],512,[340,344,337][kind])
+		var src=Rect2(col*512,[0,341,690 if col==2 else 686][kind],512,[340,344,333 if col==2 else 337][kind])
 		stamp(Rider,src,base,height,mirror,tilt,1.,1.-.055*absf(dir.y))
 
 func world():
 	ground()
+	scenery()
 	var actors=[]
 	for i in 7:
-		var r=[3,0,1,2,3,1,0][i]
+		var r=[3,0,1,2,3,1,3][i]
 		var src=Rect2(768*(r%2),516*int(r/2),767,513 if r<2 else 506)
 		stamp(Shops,src,Vector2(293+i*540,49),389)
-	for entry in [[0,2279,1160],[3,3110,1160],[2,3235,2110]]:
+	for entry in [[2,2279,1160],[3,3110,1160],[2,3235,2110]]:
 		var r=entry[0]
 		actors.append([Vector2(entry[1],entry[2]),Shops,Rect2(768*(r%2),516*int(r/2),767,506),360 if r!=3 else 416])
 	actors.append([Vector2(465,1060),Park,Rect2(782,538,752,474),329])
 	actors.append([Vector2(974,830),Park,Rect2(0,7,800,522),144])
-	actors.append([Vector2(1430,1163),Park,Rect2(0,7,800,522),120])
-	for p in [Vector2(1343,810),Vector2(851,1095),Vector2(97,738),Vector2(451,1811),Vector2(635,1811)]:
+	oval(Vector2(974,813),113,32,Color("211d2b88"))
+	for p in [Vector2(1343,810),Vector2(1121,1190),Vector2(97,738),Vector2(451,1811),Vector2(635,1811)]:
+		oval(p,89,44,Color("18182e66"))
 		actors.append([p,Park,Rect2(802,0,734,534),249])
 	var tram=Vector2(m.tram_x,m.TRACK)
 	actors.append([tram,Park,Rect2(0,543,772,477),295])
 	oval(tram,236,48,Color("22192b8a"))
 	oval(m.pos,43+absf(cos(m.angle))*19,21,Color("1c1528a4"))
 	var f=Vector2.from_angle(m.angle)
-	for i in 4: oval(m.pos+f*(93+i*18),71-i*9,55-i*6,Color("ffde9022"))
+	light(m.pos+f*113,158,99,Color("ffe5a373"))
 	if m.speed>140:
 		for i in 4:
 			var a=m.pos-f*(65+fposmod(m.distance+i*87,110))+f.orthogonal()*(23-i*14)
@@ -301,7 +369,10 @@ func world():
 			continue
 		var d=item[0]-m.pos
 		var cover=d.y>0 and d.y*pitch<item[3]+120 and absf(d.x)<item[3]*.77+55
-		stamp(item[1],item[2],item[0],item[3],false,0.,.32 if cover else 1.)
+		var opacity=1.
+		if cover:
+			opacity=smoothstep(.35,1.,maxf(absf(d.x)/(item[3]*.77+55),d.y*pitch/(item[3]+120)))
+		stamp(item[1],item[2],item[0],item[3],false,0.,opacity)
 	for i in range(used,pool.size()): pool[i].hide()
 
 func _draw():
@@ -356,7 +427,7 @@ func draw_hud():
 	panel(Rect2(394,452,172,63))
 	label_at(Vector2(480,491),"%02d   km/h"%roundi(m.speed*[.08,.0744,.0953][m.kind]),23)
 	hud.draw_rect(Rect2(411,500,138*m.speed/m.MAXIMUM[m.kind],4),SUN)
-	if switch_age<5. and m.distance<180.:
+	if switch_age<5. and m.distance<180. and not gas:
 		panel(Rect2(249,376,462,44))
 		label_at(Vector2(480,404),"Tieni GAS   •   Punta lo stick per scegliere la direzione",16)
 	if m.bump>.12:

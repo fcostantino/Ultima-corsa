@@ -23,6 +23,7 @@ func _physics_process(dt):
 	if frame in [20,210,455,650,764,875,1150,1440,1710,2036]:
 		print("VIEW ",frame," ",g.m.pos," hits ",g.m.hits)
 		if DisplayServer.get_name()!="headless": RenderingServer.frame_post_draw.connect(snap.bind(frame),CONNECT_ONE_SHOT)
+	if frame==2142: g.sound.silence()
 	if frame==2100 and node>=6: print("PASS video")
 	frame+=1
 	return false

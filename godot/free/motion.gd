@@ -12,7 +12,7 @@ const BOUNDS=Rect2(0,0,3780,2140)
 # Footprints are in road space. Tall sprites never determine contact.
 const WALLS=[
 	Rect2(210,730,510,330),Rect2(830,730,288,104),Rect2(1310,752,66,66),
-	Rect2(820,1040,62,62),Rect2(1320,1095,220,68),
+	Rect2(1090,1132,62,62),Rect2(1410,1095,50,68),
 	Rect2(2040,680,478,480),Rect2(2820,680,580,480),
 	Rect2(1070,1780,1580,360),Rect2(3040,1800,390,310),
 	Rect2(330,1770,380,54),Rect2(70,700,48,48)]

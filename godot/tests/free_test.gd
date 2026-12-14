@@ -62,4 +62,6 @@ func run():
 		for n in 40:m.tick(1./60,Vector2.LEFT,true,false)
 		check(m.pos.x<Drive.START.x and m.pos.x>740,"Park collision")
 	if not failed: print("PASS free ride, 3 rides, steering, touch, collisions, restart")
+	g.sound.silence()
+	await create_timer(.15).timeout
 	quit(1 if failed else 0)

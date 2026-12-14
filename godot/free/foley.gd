@@ -39,3 +39,9 @@ func update(m,quiet,braking):
 		elif i==m.kind: level=.22*ratio+(.06 if i==2 else 0.)
 		v.pitch_scale=1. if i==3 else .65+1.4*ratio
 		v.volume_db=linear_to_db(.0001 if quiet else maxf(level,.0001))
+
+func silence():
+	for voice in live: voice.stop()
+
+func _exit_tree():
+	silence()
