@@ -17,7 +17,7 @@ jobs:
           unzip -q g48.zip
           mv Godot_v4.8-stable_linux.x86_64 engine
           ./engine --headless --path garage --editor --import
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 80 xvfb-run -a -s '-screen 0 1600x1400x24' ./engine --path garage --resolution 900x1125 --rendering-method gl_compatibility -- --capture 2>&1 | tee frames.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 80 xvfb-run -a -s '-screen 0 1600x1400x24' ./engine --path garage studio.tscn --resolution 900x1125 --rendering-method gl_compatibility -- --capture 2>&1 | tee frames.log
           grep -q STUDIO_OK frames.log
           timeout 12 ./engine --headless --path garage -s check_ride.gd | grep RIDE_OK
           LIBGL_ALWAYS_SOFTWARE=1 timeout 50 xvfb-run -a ./engine --path garage ride.tscn --resolution 1280x720 -- --capture

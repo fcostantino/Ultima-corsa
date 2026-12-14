@@ -1,121 +1,231 @@
 extends "res://studio.gd"
-
-var vehicle := Node3D.new()
-var speed := 0.0
-var steer := 0.0
-var fingers := {}
-var meter := Label.new()
-var wheels: Array[Node3D] = []
-var keys := ["◀","▶","FRENO","GAS","SPINTA"]
+const P=preload("res://circuit.gd")
+var pad=preload("res://pad.gd").new()
+var audio=preload("res://foley.gd").new()
+var vehicle:=Node3D.new()
+var scooter=preload("res://scooter.glb").instantiate()
+var rider=preload("res://kinki.glb").instantiate()
+var pose:=ShaderMaterial.new()
+var front:Node3D
+var rear:Node3D
+var bar:Node3D
+var muted:=false
+var stats:=false
+var speed:=0.
+var steer:=0.
+var lateral:=0.
+var offset:=0.
+var distance_run:=0.
+var progress:=0.
+var clock:=0.
+var score:=0
+var impact:=0.
+var lift:=0.
+var spring_speed:=0.
+var kick_time:=1.
+var hint_time:=0.
+var notice:=""
+var best:=0.
+var aim:=0.
+var moving:=false
+var paused_input:=false
 
 func _ready():
-	super()
+	add_child(camera)
+	var env:=Environment.new()
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sky:=ProceduralSkyMaterial.new()
+	sky.sky_top_color=Color("314775")
+	sky.sky_horizon_color=Color("ffc38e")
+	sky.sky_curve=.24
+	sky.ground_horizon_color=sky.sky_horizon_color
+	env.sky.sky_material=sky
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("ccd9ff")
+	env.ambient_light_energy=.55
+	env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	camera.environment=env
+	camera.far=160
+	light_at(Vector3(-5,5,4),Color("ffcca2"),.97,true)
+	light_at(Vector3(3,3,-4),Color("ffd3ae"),.55,false)
+	var floor_mesh:=MeshInstance3D.new()
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(350,350)
+	floor_mesh.mesh=plane
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://road.gdshader")
+	floor_mesh.material_override=mat
+	add_child(floor_mesh)
+	var circuit=P.new()
+	add_child(circuit)
+	circuit.build()
 	add_child(vehicle)
-	for i in 2:
-		get_child(0).reparent(vehicle)
-	for wheel in ["RuotaForcella","RuotaBraccio"]:
-		wheels.append(vehicle.find_child(wheel,true,false))
-	for i in range(-10,11):
-		for side in [-1,1]:
-			marker(Vector3(i*5,0.008,side*4),Vector3(3.5,0.01,0.12),Color("e9dbc1"))
-		if i%2==0:
-			marker(Vector3(i*5,0.008,0),Vector3(0.18,0.01,7.8),Color("d79944"))
-	for i in range(-4,5):
-		marker(Vector3(i*10+5,0.34,1.15 if i%2 else -1.15),Vector3(0.26,0.68,0.26),Color("ed582b"))
-	add_child(meter)
-	meter.position = Vector2(30,24)
-	meter.add_theme_font_size_override("font_size",28)
-	for i in 5:
-		var label := Label.new()
-		label.text = keys[i]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size",22)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("10192aca")
-		style.set_corner_radius_all(20)
-		label.add_theme_stylebox_override("normal",style)
-		add_child(label)
-		label.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		label.anchor_left = i*0.2+0.01
-		label.anchor_right = i*0.2+0.19
-		label.anchor_top = 0.79
-		label.anchor_bottom = 0.97
+	vehicle.add_child(scooter)
+	vehicle.add_child(rider)
+	front=scooter.find_child("RuotaForcella",true,false)
+	rear=scooter.find_child("RuotaBraccio",true,false)
+	bar=scooter.find_child("Sterzo",true,false)
+	var body=rider.get_node("Kinki")
+	pose.shader=preload("res://pose.gdshader")
+	pose.set_shader_parameter("skin",body.mesh.surface_get_material(0).albedo_texture)
+	body.material_override=pose
+	add_child(audio)
+	pad.game=self
+	add_child(pad)
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if FileAccess.file_exists("user://record.dat"):
+		best=FileAccess.open("user://record.dat",FileAccess.READ).get_float()
 	reset_run()
-
-func marker(pos:Vector3, dimensions:Vector3, color:Color):
-	var obj := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = dimensions
-	obj.mesh = box
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	obj.material_override = material
-	add_child(obj)
-	obj.position = pos
+	print("PISTA_READY")
+	if "--capture" in OS.get_cmdline_user_args(): call_deferred("capture")
 
 func reset_run():
-	vehicle.position = Vector3(-50,0,0)
-	vehicle.rotation = Vector3.ZERO
-	speed = 0
-	steer = 0
-	camera.position = vehicle.position + Vector3(-4,2.4,0)
+	pad.release()
+	speed=0
+	offset=0
+	lateral=0
+	steer=0
+	distance_run=0
+	progress=0
+	clock=0
+	score=0
+	hint_time=0
+	kick_time=1
+	spring_speed=0
+	lift=0
+	impact=0
+	aim=0
+	moving=false
+	animate(0,0,0)
 
-func _unhandled_input(_event):
-	pass
-
+func _unhandled_input(_e): pass
 func _input(e):
-	if e is InputEventScreenTouch or e is InputEventScreenDrag:
-		if (e is InputEventScreenTouch and not e.pressed) or e.position.y < get_viewport().size.y*0.76:
-			fingers.erase(e.index)
-		else:
-			fingers[e.index] = clampi(int(e.position.x*5/get_viewport().size.x),0,4)
-	if e is InputEventKey and e.pressed and e.keycode==KEY_R:
-		reset_run()
+	if e is InputEventScreenTouch or e is InputEventScreenDrag: pad.touch(e)
+	if e is InputEventKey and e.pressed and e.keycode==KEY_R: reset_run()
 
 func _notification(what):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		fingers.clear()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		if is_instance_valid(pad): pad.release()
+		paused_input=true
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
+		paused_input=false
+
+func held(key:String)->bool:
+	return pad.fingers.values().has(key) or Input.is_key_pressed({"brake":KEY_DOWN,"gas":KEY_UP,"boost":KEY_SPACE}[key])
+
+func say(msg:String,duration:=1.1):
+	notice=msg
+	hint_time=duration
 
 func _physics_process(dt):
-	var held := fingers.values()
-	var boost := held.has(4) or Input.is_key_pressed(KEY_SPACE)
-	var gas := boost or held.has(3) or Input.is_action_pressed("ui_up")
-	var brake := held.has(2) or Input.is_action_pressed("ui_down")
-	var turn := float(held.has(0) or Input.is_action_pressed("ui_left"))-float(held.has(1) or Input.is_action_pressed("ui_right"))
-	steer = move_toward(steer,turn,dt*5.5)
-	var target := (12.0 if boost else 8.0) if gas and not brake else 0.0
-	speed = move_toward(speed,target,dt*(10 if brake else (7 if boost else (4 if gas else 1.7))))
-	vehicle.rotation.y += steer*dt*minf(1.7,speed*0.55)*9/(9+speed*0.5)
-	vehicle.rotation.x = steer*speed*0.026
-	var forward := vehicle.basis.x
-	vehicle.position += forward*speed*dt
-	for i in range(-4,5):
-		var offset := vehicle.position-Vector3(i*10+5,0,1.15 if i%2 else -1.15)
-		var local := vehicle.basis.inverse()*offset
-		if abs(local.x)<0.78 and abs(local.z)<0.34:
-			vehicle.position += vehicle.basis.z*(0.36*signf(local.z+0.00001)-local.z)
-			vehicle.position.y = 0
-			speed *= 0.35
-	for wheel in wheels:
-		wheel.rotate_z(-speed*dt/0.158)
-	camera.position = camera.position.lerp(vehicle.position-forward*4+Vector3.UP*2.35,1-exp(-8*dt))
-	camera.look_at(vehicle.position+forward*1.6+Vector3.UP*0.83)
-	camera.fov = 49+speed*0.65
-	meter.text = "%02d km/h    ·    %d / 100 m" % [roundi(speed*3.6),clampi(int(vehicle.position.x+50),0,100)]
-	if vehicle.position.x>50 or vehicle.position.x < -57 or abs(vehicle.position.z)>11:
-		reset_run()
+	if paused_input:return
+	var brake:=held("brake")
+	var boost:=held("boost") and not brake
+	var gas:=held("gas") or boost
+	var target:=0. if brake or not gas else (12.5 if boost else 8.6)
+	var turn:=clampf(float(pad.analog)+Input.get_axis("ui_left","ui_right"),-1,1)
+	var before:=speed
+	speed=move_toward(speed,target,dt*(10.8 if brake else (1.95 if speed>target else (7.4 if boost else 5.7))))
+	if before==0 and speed>0:
+		kick_time=0
+		if not moving:
+			print("PISTA_MOVING")
+			moving=true
+	kick_time+=dt
+	if moving:clock+=dt
+	impact=move_toward(impact,0,dt*4)
+	hint_time-=dt
+	steer=lerpf(steer,turn,1-exp(-dt*(15 if turn==0 else 10)))
+	lateral=move_toward(lateral,steer*minf(4.95,speed*.62),dt*23)
+	lateral=clampf(lateral,-speed*.7,speed*.7)
+	offset+=lateral*dt
+	if absf(offset)>3.96:
+		if absf(lateral)>1. and impact<.1:
+			speed*=.74
+			impact=.9
+		offset=clampf(offset,-3.96,3.96)
+		lateral=0
+	var old:=distance_run
+	var curve:=fmod(old,P.HALF)>100
+	var arc_factor:=1.-offset/P.R if curve else 1.
+	distance_run+=sqrt(maxf(0,speed*speed-lateral*lateral))*dt/arc_factor
+	for gate in P.GATES:
+		if old<gate[0] and distance_run>=gate[0]:
+			var error:=absf(offset-gate[1])
+			if error<1.09:
+				score+=1
+				say("Varco pulito  +1",.64)
+			elif error<1.61:
+				speed*=.52
+				impact=1.
+				say("Paletto  ·  velocità persa")
+	if distance_run>=P.LENGTH:
+		var result:=clock+(8-score)*1.5
+		if best==0 or result<best:
+			best=result
+			var save:=FileAccess.open("user://record.dat",FileAccess.WRITE)
+			if save: save.store_float(best)
+		say("%.1f s  +  %.1f penalità    ·    Record %.1f s"%[clock,(8-score)*1.5,best],3.)
+		distance_run-=P.LENGTH
+		clock=0
+		score=0
+	progress=distance_run/P.LENGTH
+	animate(dt,(speed-before)/maxf(dt,.001),float(brake))
+	pad.queue_redraw()
+
+func animate(dt:float,accel:float,brake:float):
+	var s:=distance_run
+	var r:=speed/12.5
+	var track:=P.frame(s,offset)
+	var bend:=clampf((fmod(s,P.HALF)-96)/8,0,1)*clampf((P.HALF-fmod(s,P.HALF))/5,0,1)
+	var fh:=P.rise(s+.566)
+	var rh:=P.rise(s-.566)
+	var target:=(fh+rh)*.5
+	spring_speed+=((target-lift)*340-spring_speed*22)*dt
+	lift+=spring_speed*dt
+	var lean:=steer*r*.34+bend*r*r*.29
+	var slip:=atan2(lateral,maxf(3,speed))*.72
+	vehicle.transform=track
+	vehicle.position.y+=lift
+	vehicle.rotate_object_local(Vector3.UP,-slip)
+	vehicle.rotate_object_local(Vector3.RIGHT,lean)
+	vehicle.rotate_object_local(Vector3.BACK,(fh-rh)*.25+clampf(accel,-10,8)*.001)
+	front.get_parent().rotation.z=(fh-lift)*4.
+	rear.get_parent().rotation.z=(lift-rh)*4.
+	for wheel in [front,rear]:wheel.rotate_z(-speed*dt/.158)
+	bar.rotation.y=-steer*.105-bend*.045
+	var kick:=sin(PI*clampf(kick_time/.55,0,1))
+	var crouch:=.012+.033*r+.042*brake*r+absf(lift-target)*1.3+.012*kick+.004*sin(clock*4)
+	var shift:=clampf(accel*.006,-.047,.042)+.021*r
+	pose.set_shader_parameter("kick",kick)
+	pose.set_shader_parameter("push",kick*kick_time*.47)
+	pose.set_shader_parameter("crouch",crouch)
+	pose.set_shader_parameter("shift",shift)
+	for i in [1,2]:
+		var arm:Node3D=rider.get_child(i)
+		arm.rotation.z=crouch*2.35
+		arm.position.y=-.16*arm.rotation.z
+		arm.position.x=1.30*arm.rotation.z+bar.rotation.y*(.27 if i==1 else -.27)
+	var trail:=3.38+.44*r
+	aim=lerpf(aim,lateral*.105,1-exp(-dt*5))
+	var back:=P.frame(s-trail,offset-aim)
+	camera.position=back.origin+Vector3.UP*(1.93-.21*r+lift*.28)
+	camera.fov=49.+r*13.
+	camera.look_at(P.frame(s+2.25+r,offset+aim).origin+Vector3.UP*(.79+.15*r))
+	camera.rotate_object_local(Vector3.BACK,-lean*.085)
+	audio.drive(r,float(held("gas") or held("boost")),brake*r,maxf(impact,absf(spring_speed)),muted)
 
 func capture():
 	set_physics_process(false)
-	fingers[0] = 4
-	for step in 92:
-		_physics_process(1.0/60)
+	pad.fingers[0]="boost"
+	for i in 115:
+		pad.analog=-.52 if i>74 else 0.
+		_physics_process(1./60)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
+	var img:=get_viewport().get_texture().get_image()
 	img.save_png("res://view5.png")
-	var data := Marshalls.raw_to_base64(img.save_jpg_to_buffer(0.94))
-	for j in range(0,data.length(),36000):
-		print("FRAME5_",j," ",data.substr(j,36000))
+	var data:=Marshalls.raw_to_base64(img.save_jpg_to_buffer(.93))
+	for j in range(0,data.length(),36000): print("FRAME5_",j," ",data.substr(j,36000))
 	get_tree().quit()
