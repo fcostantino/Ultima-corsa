@@ -20,6 +20,27 @@ func test():
 	ride=load("res://ride.tscn").instantiate()
 	root.add_child(ride)
 	ride.set_physics_process(false)
+	var mesh=ride.rider.get_node("Kinki").mesh
+	var arrays=mesh.surface_get_arrays(0)
+	var positions:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var weights:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
+	assert(positions.size()==weights.size())
+	var soles:=[0,0]
+	for i in positions.size():
+		if positions[i].y<.245:
+			var rear:=positions[i].x<-.10
+			assert((weights[i].x>.5)==rear)
+			soles[int(rear)]+=1
+	assert(soles[0]>50 and soles[1]>50)
+	for i in 48:
+		ride.kick_time=float(i)/60.
+		ride.animate(0,0,0)
+		var shoe:Transform3D=ride.legs.foot
+		assert(shoe.is_finite() and is_equal_approx(shoe.basis.determinant(),1.))
+		if i in [18,20,23]:
+			var contact:=shoe*Vector3(-.228,.224,.009)
+			assert(contact.y>0 and contact.y<.01 and contact.z<-.21)
+	ride.reset_run()
 	var w=ride.pad.size.x
 	var h=ride.pad.size.y
 	print("HUD ",ride.pad.size)

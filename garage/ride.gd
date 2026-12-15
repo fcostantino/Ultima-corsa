@@ -5,6 +5,7 @@ var audio=preload("res://foley.gd").new()
 var vehicle:=Node3D.new()
 var scooter=preload("res://scooter.glb").instantiate()
 var rider=preload("res://kinki.glb").instantiate()
+var legs=preload("res://leg_motion.gd").new()
 var pose:=ShaderMaterial.new()
 var front:Node3D
 var rear:Node3D
@@ -37,11 +38,16 @@ func _ready():
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
 	var sky:=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("314775")
-	sky.sky_horizon_color=Color("ffc38e")
+	sky.sky_top_color=Color("473e71")
+	sky.sky_horizon_color=Color("ffb278")
 	sky.sky_curve=.24
 	sky.ground_horizon_color=sky.sky_horizon_color
 	env.sky.sky_material=sky
+	if not simple:
+		env.fog_enabled=true
+		env.fog_light_color=Color("ebafa0")
+		env.fog_density=.009
+		env.fog_sky_affect=.07
 	if simple:
 		env.background_mode=Environment.BG_COLOR
 		env.background_color=Color("dfaf91")
@@ -206,18 +212,21 @@ func animate(dt:float,accel:float,brake:float):
 	rear.get_parent().rotation.z=(lift-rh)*4.
 	for wheel in [front,rear]:wheel.rotate_z(-speed*dt/.158)
 	bar.rotation.y=-steer*.105-bend*.045
-	var kick:=sin(PI*clampf(kick_time/.55,0,1))
-	var crouch:=.012+.033*r+.042*brake*r+absf(lift-target)*1.3+.012*kick+.004*sin(clock*4)
+	var crouch:=.012+.033*r+.042*brake*r+minf(.04,absf(lift-target)*1.3)+.004*sin(clock*4)
 	var shift:=clampf(accel*.006,-.047,.042)+.021*r
-	pose.set_shader_parameter("kick",kick)
-	pose.set_shader_parameter("push",kick*kick_time*.47)
-	pose.set_shader_parameter("crouch",crouch)
-	pose.set_shader_parameter("shift",shift)
-	for i in [1,2]:
-		var arm:Node3D=rider.get_child(i)
-		arm.rotation.z=crouch*2.35
-		arm.position.y=-.16*arm.rotation.z
-		arm.position.x=1.30*arm.rotation.z+bar.rotation.y*(.27 if i==1 else -.27)
+	if not simple:
+		var torso:Vector3=legs.update(pose,kick_time,crouch,shift)
+		for i in [1,2]:
+			var arm:Node3D=rider.get_child(i)
+			var grip:=Vector3(.16,1.304,.275 if i==1 else -.275)
+			var upper:=Vector3(-.166,1.54,.20 if i==1 else -.20)
+			var anchor:=bar.transform*(grip-bar.position)
+			var rest:=upper-grip
+			var goal:=upper+torso-anchor
+			var basis:=Basis(Quaternion(rest.normalized(),goal.normalized()))
+			var correction:Vector3=(goal-basis*rest)/rest.length_squared()
+			basis=Basis(basis.x+correction*rest.x,basis.y+correction*rest.y,basis.z+correction*rest.z)
+			arm.transform=Transform3D(basis,anchor-basis*grip)
 	var trail:=3.38+.44*r
 	aim=lerpf(aim,lateral*.105,1-exp(-dt*5))
 	var back:=P.frame(s-trail,offset-aim)
@@ -233,10 +242,19 @@ func capture():
 	for i in 115:
 		pad.analog=-.52 if i>74 else 0.
 		_physics_process(1./60)
+		if i in [0,8,17,23,30,37,44]:
+			var pos:=vehicle.global_position
+			camera.fov=33
+			camera.look_at_from_position(pos+Vector3(-1.26,.68,-2.62),pos+Vector3(-.14,.72,0))
+			await snapshot(i+10)
+	await snapshot(5)
+	get_tree().quit()
+
+func snapshot(number:int):
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img:=get_viewport().get_texture().get_image()
-	img.save_png("res://view5.png")
-	var data:=Marshalls.raw_to_base64(img.save_jpg_to_buffer(.93))
-	for j in range(0,data.length(),36000): print("FRAME5_",j," ",data.substr(j,36000))
-	get_tree().quit()
+	img.save_png("res://view%d.png"%number)
+	if number!=5:img.resize(640,360,Image.INTERPOLATE_LANCZOS)
+	var data:=Marshalls.raw_to_base64(img.save_jpg_to_buffer(.91))
+	for j in range(0,data.length(),36000): print("FRAME",number,"_",j," ",data.substr(j,36000))
