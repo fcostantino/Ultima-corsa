@@ -1,0 +1,56 @@
+name: Android ANGLE
+on:
+  push:
+    branches: [studio/parchetto-3d]
+    paths: ['.github/workflows/android-angle.yml']
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download pista-612998d3 --repo "$GITHUB_REPOSITORY" -p Pista.apk
+          echo "0a0401802d893f45162d2589fbcd348f4e449bdee219999aa454a707bec6556a  Pista.apk" | sha256sum -c -
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_3
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          disable-animations: true
+          script: |
+            adb install Pista.apk
+            adb logcat -c
+            adb shell monkey -p com.fcostantino.ultimacorsa.pista -c android.intent.category.LAUNCHER 1
+            for i in $(seq 1 35); do if adb logcat -d -s godot | grep -q PISTA_READY; then break; fi; sleep 2; done
+            adb logcat -d | grep -Ei "godot|FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" | tail -70
+            sleep 15
+            adb shell wm size
+            adb shell input swipe 1900 900 1900 700 2600
+            adb shell input swipe 1740 860 1740 770 1400
+            sleep 9
+            adb exec-out screencap -p > drive.png
+            adb logcat -d -s godot | tail -15
+            adb shell pidof com.fcostantino.ultimacorsa.pista
+            adb logcat -d -s godot | grep PISTA_READY
+            adb logcat -d -s godot | grep PISTA_MOVING
+      - if: always()
+        run: |
+          if [ -f drive.png ]; then
+            pip install -q Pillow
+            python -c "from PIL import Image;i=Image.open('drive.png');i.thumbnail((600,350));i.convert('RGB').save('proof.jpg')"
+            echo "PROOF $(base64 -w0 proof.jpg)"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Screen
+          path: drive.png

@@ -1,0 +1,29 @@
+name: Studio 3D
+on:
+  push:
+    branches: [studio/parchetto-3d]
+    paths: ['garage/**', '.github/workflows/studio.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o g48.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  g48.zip" | sha256sum -c -
+          unzip -q g48.zip
+          mv Godot_v4.8-stable_linux.x86_64 engine
+          ./engine --headless --path garage --editor --import
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 80 xvfb-run -a -s '-screen 0 1600x1400x24' ./engine --path garage studio.tscn --resolution 900x1125 --rendering-method gl_compatibility -- --capture 2>&1 | tee frames.log
+          grep -q STUDIO_OK frames.log
+          timeout 12 ./engine --headless --path garage -s check_ride.gd | grep RIDE_OK
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 50 xvfb-run -a ./engine --path garage ride.tscn --resolution 1280x720 -- --capture
+          test -s garage/view5.png
+          if grep -E 'SCRIPT ERROR|SHADER ERROR' frames.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Godot
+          path: garage/view*.png

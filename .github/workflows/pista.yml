@@ -1,0 +1,117 @@
+name: Pista ARM64
+on:
+  push:
+    branches: [studio/parchetto-3d]
+    paths: ['garage/**','.github/workflows/pista.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: startsWith(github.event.head_commit.message, 'Test build ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Godot 4.8 and Android template
+        run: |
+          url=https://github.com/godotengine/godot/releases/download/4.8-stable
+          curl -fsSL --retry 3 "$url/Godot_v4.8-stable_linux.x86_64.zip" -o g48.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  g48.zip" | sha256sum -c -
+          unzip -q g48.zip
+          mv Godot_v4.8-stable_linux.x86_64 engine
+          curl -fsSL --retry 3 "$url/Godot_v4.8-stable_export_templates.tpz" -o android.zip
+          mkdir -p ~/.local/share/godot/export_templates/4.8.stable ~/.config/godot
+          unzip -jo android.zip 'templates/android_debug.apk' -d ~/.local/share/godot/export_templates/4.8.stable
+          keytool -genkeypair -keystore "$HOME/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.8.tres
+      - name: Run controls and sign APK
+        run: |
+          set -o pipefail
+          ./engine --headless --path garage --editor --import
+          timeout 20 ./engine --headless --path garage -s check_ride.gd | grep RIDE_OK
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/debug.keystore" GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          ./engine --headless --path garage --export-debug Android "$PWD/Pista.apk"
+          test "$(unzip -Z1 Pista.apk | cut -d/ -f1,2 | grep '^lib/' | sort -u)" = lib/arm64-v8a
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose Pista.apk
+          sha256sum Pista.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pista
+          path: |
+            Pista.apk
+            SHA256SUMS
+  boot:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pista
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_3
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          disable-animations: true
+          script: |
+            adb install Pista.apk
+            adb logcat -c
+            adb shell monkey -p com.fcostantino.ultimacorsa.pista.vk -c android.intent.category.LAUNCHER 1
+            for i in $(seq 1 35); do if adb logcat -d -s godot | grep -q PISTA_DRAWN; then break; fi; sleep 2; done
+            adb logcat -d | grep -Ei "godot|FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" | tail -70
+            adb logcat -d -s godot | grep PISTA_DRAWN
+            adb shell input tap 1240 595
+            sleep 5
+            adb shell wm size
+            adb shell input swipe 1900 900 1900 700 2600
+            adb shell input swipe 1740 860 1740 770 1400
+            sleep 9
+            adb exec-out screencap -p > drive.png
+            adb logcat -d -s godot | tail -15
+            adb shell pidof com.fcostantino.ultimacorsa.pista.vk
+            adb logcat -d -s godot | grep PISTA_READY
+            adb logcat -d -s godot | grep PISTA_MOVING
+            adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            adb shell monkey -p com.fcostantino.ultimacorsa.pista.vk -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.fcostantino.ultimacorsa.pista.vk
+      - if: always()
+        run: |
+          if [ -f drive.png ]; then
+            pip install -q Pillow
+            python -c "from PIL import Image;i=Image.open('drive.png');i.thumbnail((600,350));i.convert('RGB').save('proof.jpg')"
+            echo "PROOF $(base64 -w0 proof.jpg)"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Screen
+          path: drive.png
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pista
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pista-${GITHUB_SHA:0:8}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Pista VK / $tag" --notes "Pista VK 0.7.1. Android ARM64, firma debug. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia." Pista.apk SHA256SUMS
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'
