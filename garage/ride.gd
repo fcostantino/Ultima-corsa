@@ -10,6 +10,7 @@ var front:Node3D
 var rear:Node3D
 var bar:Node3D
 var muted:=false
+var simple:=false
 var stats:=false
 var speed:=0.
 var steer:=0.
@@ -41,13 +42,17 @@ func _ready():
 	sky.sky_curve=.24
 	sky.ground_horizon_color=sky.sky_horizon_color
 	env.sky.sky_material=sky
+	if simple:
+		env.background_mode=Environment.BG_COLOR
+		env.background_color=Color("dfaf91")
+		env.sky=null
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("ccd9ff")
 	env.ambient_light_energy=.55
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	camera.environment=env
 	camera.far=160
-	light_at(Vector3(-5,5,4),Color("ffcca2"),.97,true)
+	light_at(Vector3(-5,5,4),Color("ffcca2"),.97,not simple)
 	light_at(Vector3(3,3,-4),Color("ffd3ae"),.55,false)
 	var floor_mesh:=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
@@ -55,7 +60,12 @@ func _ready():
 	floor_mesh.mesh=plane
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://road.gdshader")
-	floor_mesh.material_override=mat
+	if simple:
+		var asphalt:=StandardMaterial3D.new()
+		asphalt.albedo_color=Color("4a4b50")
+		floor_mesh.material_override=asphalt
+	else:
+		floor_mesh.material_override=mat
 	add_child(floor_mesh)
 	var circuit=P.new()
 	add_child(circuit)
@@ -69,7 +79,7 @@ func _ready():
 	var body=rider.get_node("Kinki")
 	pose.shader=preload("res://pose.gdshader")
 	pose.set_shader_parameter("skin",body.mesh.surface_get_material(0).albedo_texture)
-	body.material_override=pose
+	if not simple:body.material_override=pose
 	add_child(audio)
 	pad.game=self
 	add_child(pad)
@@ -77,7 +87,8 @@ func _ready():
 	if FileAccess.file_exists("user://record.dat"):
 		best=FileAccess.open("user://record.dat",FileAccess.READ).get_float()
 	reset_run()
-	print("PISTA_READY")
+	print("PISTA_READY light=",simple)
+	if simple:say("Modalità leggera",4.)
 	if "--capture" in OS.get_cmdline_user_args(): call_deferred("capture")
 
 func reset_run():

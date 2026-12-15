@@ -80,7 +80,7 @@ func _draw():
 	pedal(Vector2(w-136,h-121),179,"GAS","gas",W)
 	pedal(Vector2(w-136,h-263),179,"SPINTA","boost",Y)
 	var msg:String=game.notice if game.hint_time>0 else ""
-	if game.clock==0:msg="Pollice sinistro: sterza  ·  Tieni GAS o SPINTA"
+	if game.clock==0 and not (game.simple and game.hint_time>0):msg="Pollice sinistro: sterza  ·  Tieni GAS o SPINTA"
 	if msg!="":
 		var width:=ThemeDB.fallback_font.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
 		panel(Rect2((w-width)/2-19,119,width+38,44),DARK)

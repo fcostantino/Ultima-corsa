@@ -62,25 +62,43 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_3
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           disable-animations: true
           script: |
             adb install Pista.apk
             adb logcat -c
-            adb shell monkey -p com.fcostantino.ultimacorsa.pista -c android.intent.category.LAUNCHER 1
-            for i in $(seq 1 35); do if adb logcat -d -s godot | grep -q PISTA_READY; then break; fi; sleep 2; done
+            adb shell monkey -p com.fcostantino.ultimacorsa.pista.vk -c android.intent.category.LAUNCHER 1
+            for i in $(seq 1 35); do if adb logcat -d -s godot | grep -q PISTA_DRAWN; then break; fi; sleep 2; done
             adb logcat -d | grep -Ei "godot|FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" | tail -70
+            adb logcat -d -s godot | grep PISTA_DRAWN
+            adb shell input tap 1240 595
+            sleep 5
             adb shell wm size
             adb shell input swipe 1900 900 1900 700 2600
             adb shell input swipe 1740 860 1740 770 1400
-            sleep 3
+            sleep 9
             adb exec-out screencap -p > drive.png
-            adb shell pidof com.fcostantino.ultimacorsa.pista
+            adb logcat -d -s godot | tail -15
+            adb shell pidof com.fcostantino.ultimacorsa.pista.vk
             adb logcat -d -s godot | grep PISTA_READY
             adb logcat -d -s godot | grep PISTA_MOVING
+            adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            adb shell monkey -p com.fcostantino.ultimacorsa.pista.vk -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof com.fcostantino.ultimacorsa.pista.vk
+      - if: always()
+        run: |
+          if [ -f drive.png ]; then
+            pip install -q Pillow
+            python -c "from PIL import Image;i=Image.open('drive.png');i.thumbnail((600,350));i.convert('RGB').save('proof.jpg')"
+            echo "PROOF $(base64 -w0 proof.jpg)"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Screen
           path: drive.png
+
   publish:
     needs: build
     permissions:
@@ -94,5 +112,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="pista-${GITHUB_SHA:0:8}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Pista / $tag" --notes "Prova di guida 0.7.0. Android ARM64, firma debug. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia." Pista.apk SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Pista VK / $tag" --notes "Pista VK 0.7.1. Android ARM64, firma debug. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia." Pista.apk SHA256SUMS
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.url,.size]'

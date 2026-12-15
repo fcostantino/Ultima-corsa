@@ -60,5 +60,12 @@ func test():
 	tap(0,w-140,h-265)
 	step(1920)
 	assert(ride.distance_run>0 and ride.best>0)
+	var light=load("res://ride.tscn").instantiate()
+	light.simple=true
+	root.add_child(light)
+	light.set_physics_process(false)
+	light.pad.fingers[0]="gas"
+	for i in 40:light._physics_process(1./60)
+	assert(light.speed>0 and light.rider.get_node("Kinki").material_override==null)
 	print("RIDE_OK")
 	quit()
