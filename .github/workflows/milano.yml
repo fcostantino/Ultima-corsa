@@ -109,6 +109,9 @@ jobs:
             adb logcat -d | grep -Ei "godot|FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" | tail -70
             adb logcat -d -s godot | grep MILANO_DRAWN
             adb shell wm size
+            adb exec-out screencap -p > primo-avvio.png
+            adb shell input tap 930 550
+            sleep 3
             adb exec-out screencap -p > menu.png
             adb shell input tap 345 590
             sleep 7
@@ -137,6 +140,7 @@ jobs:
             android.png
             menu.png
             avvio.png
+            primo-avvio.png
   prerelease:
     needs: [build, gameplay, boot]
     runs-on: ubuntu-latest
