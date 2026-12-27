@@ -7,6 +7,7 @@ var zones:={}
 
 func touch(e):
 	if e is InputEventScreenTouch and e.pressed:
+		if game.mode=="menu":print("MILANO_TOUCH ",e.position)
 		for a in zones:
 			if zones[a].has_point(e.position):
 				game.action(a)

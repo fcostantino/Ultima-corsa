@@ -83,7 +83,7 @@ jobs:
   boot:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -101,17 +101,26 @@ jobs:
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           disable-animations: true
           script: |
+            adb shell wm size 720x1280
             adb install Milano.apk
             adb logcat -c
             adb shell monkey -p com.fcostantino.ultimacorsa.milano -c android.intent.category.LAUNCHER 1
-            for i in $(seq 1 35); do if adb logcat -d -s godot | grep -q MILANO_DRAWN; then break; fi; sleep 2; done
+            for i in $(seq 1 90); do if adb logcat -d -s godot | grep -q MILANO_DRAWN; then break; fi; sleep 2; done
             adb logcat -d | grep -Ei "godot|FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" | tail -70
             adb logcat -d -s godot | grep MILANO_DRAWN
-            adb shell input keyevent KEYCODE_ENTER
-            for i in $(seq 1 36); do if adb logcat -d -s godot | grep -q MILANO_RACE; then break; fi; sleep 2; done
+            adb shell wm size
+            adb exec-out screencap -p > menu.png
+            adb shell input tap 345 590
+            sleep 7
+            adb logcat -d -s godot | tail -20
+            adb exec-out screencap -p > avvio.png
+            if ! adb logcat -d -s godot | grep -q MILANO_COUNT; then adb shell input tap 350 593; fi
+            for i in $(seq 1 85); do if adb logcat -d -s godot | grep -q MILANO_RACE; then break; fi; sleep 2; done
+            adb logcat -d -s godot | tail -24
             adb logcat -d -s godot | grep MILANO_RACE
-            adb shell input swipe 1970 903 1970 891 3000
-            sleep 3
+            adb shell input swipe 1140 605 1140 600 6200
+            sleep 7
+            adb logcat -d -s godot | tail -18
             adb logcat -d -s godot | grep MILANO_MOVING
             adb exec-out screencap -p > android.png
             adb shell input keyevent KEYCODE_HOME
@@ -121,9 +130,13 @@ jobs:
             adb shell pidof com.fcostantino.ultimacorsa.milano
             adb logcat -d -s godot | tail -30
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Milano-Android-screen
-          path: android.png
+          path: |
+            android.png
+            menu.png
+            avvio.png
   prerelease:
     needs: [build, gameplay, boot]
     runs-on: ubuntu-latest

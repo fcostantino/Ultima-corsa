@@ -76,7 +76,7 @@ func _ready():
 	rival_body.material_override=suit
 	records.load("user://sfide.cfg")
 	select_race(0)
-	print("MILANO_READY")
+	print("MILANO_READY ",pad.size)
 
 func piece(key:String)->Node3D:
 	var node:Node3D=load("res://milano/"+key+".scn").instantiate()
@@ -129,6 +129,7 @@ func action(a:String):
 	match a:
 		"start":
 			mode="count"
+			print("MILANO_COUNT ",race," paused=",paused_input)
 			countdown=2.8
 			reset_run()
 		"next": select_race(race+1)
