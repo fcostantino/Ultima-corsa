@@ -22,6 +22,10 @@ func test():
 	game.records.clear()
 	for mat in [game.matte,game.glow]:
 		assert(mat.shader.get_shader_uniform_list().size()>0)
+	for key in ["atlas","facades","granite","street","trolley","foliage","skyline"]:
+		var tex=game.matte.get_shader_parameter(key)
+		assert(tex is Texture2D and tex.get_width()>512)
+	assert(game.window_light.is_inside_tree())
 	var a=game.district.get_child(0).get_child(0).mesh.surface_get_arrays(0)
 	assert(a[Mesh.ARRAY_VERTEX].size()>0 and a[Mesh.ARRAY_COLOR].size()==a[Mesh.ARRAY_VERTEX].size())
 	await process_frame
@@ -48,7 +52,18 @@ func test():
 	assert(game.offset>.5)
 	touch(2,279,621,false)
 	touch(1,1120,592,false)
-	game.action("camera")
+	touch(1,1155,447)
+	step(6)
+	assert(game.held("boost") and game.turbo<62.)
+	touch(1,1155,447,false)
+	touch(1,989,618)
+	step(4)
+	assert(game.held("brake") and game.matte.get_shader_parameter("braking")>0.)
+	touch(1,989,618,false)
+	await process_frame
+	touch(3,1101,50)
+	assert(game.high)
+	print("MILANO_HUD_OK")
 	game.action("pause")
 	var prev=game.distance_run
 	step(20)

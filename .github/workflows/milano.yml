@@ -27,14 +27,6 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 timeout 80 xvfb-run -a ./engine --path garage --resolution 1280x720 --audio-driver Dummy --script res://shots_tmp.gd 2>&1 | tee look.log
           grep -q VISTE_OK look.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' import.log mesh.log look.log; then exit 1; fi
-      - name: Controllo scene Godot
-        run: |
-          cd garage/milano
-          for n in A{0,1,2} G{0,1,2} barrier tram shade prize; do
-            echo "BLOB_$n $(git hash-object "$n.scn")"
-            base64 -w0 "$n.scn" | fold -w 3000 | sed "s/^/SCN_${n}_/"
-            echo
-          done
   build:
     if: "!startsWith(github.event.head_commit.message, 'Look ')"
     runs-on: ubuntu-latest
@@ -64,6 +56,7 @@ jobs:
           timeout 45 ./engine --headless --path garage -s check_ride.gd 2>&1 | tee drive.log
           timeout 60 ./engine --headless --path garage -s milano/test.gd 2>&1 | tee race.log
           grep -q RIDE_OK drive.log
+          grep -q MILANO_HUD_OK race.log
           grep -q MILANO_OK race.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' import.log drive.log race.log; then exit 1; fi
       - name: Android ARM64
@@ -74,6 +67,7 @@ jobs:
           test "$(unzip -Z1 Milano.apk | cut -d/ -f1,2 | grep '^lib/' | sort -u)" = lib/arm64-v8a
           tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           "$tools" verify --verbose Milano.apk
+          unzip -l Milano.apk | grep -E "milano/(case|pave|folla|cielo|alberi|tram)\.png.import" || true
           sha256sum Milano.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -105,6 +99,8 @@ jobs:
           ffmpeg -loglevel error -i game.avi -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 128k Milano.mp4
           ffprobe -v error -show_entries stream=codec_name,width,height,duration Milano.mp4
           ffmpeg -loglevel error -i Milano.mp4 -vf "select='eq(n,15)+eq(n,165)+eq(n,400)+eq(n,750)',scale=448:252,tile=2x2" -frames:v 1 -q:v 4 Milano.jpg
+          base64 -w0 Milano.jpg | fold -w 3000 | sed 's/^/VIEW0_/'
+          echo
           sha256sum Milano.mp4
       - uses: actions/upload-artifact@v4
         with:
@@ -164,6 +160,13 @@ jobs:
             sleep 4
             adb shell pidof com.fcostantino.ultimacorsa.milano.notte
             adb logcat -d -s godot | tail -30
+      - name: Confronto Android a 720p
+        run: |
+          which convert || (sudo apt-get update -qq && sudo apt-get install -y imagemagick)
+          curl -fsSL --retry 3 "https://github.com/fcostantino/Ultima-corsa/releases/download/milano-ee6b96a4/android.png" -o prima.png
+          convert prima.png android.png -append -quality 91 Confronto.jpg
+          convert android.png -resize 960x -quality 87 jpg:- | base64 -w0 | fold -w 3000 | sed 's/^/VIEW1_/'
+          echo
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -173,6 +176,7 @@ jobs:
             menu.png
             avvio.png
             primo-avvio.png
+            Confronto.jpg
   prerelease:
     needs: [build, gameplay, boot]
     runs-on: ubuntu-latest
@@ -185,7 +189,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum Milano.apk Milano.mp4 Milano.jpg android.png | tee SHA256SUMS
+          sha256sum Milano.apk Milano.mp4 Milano.jpg android.png Confronto.jpg | tee SHA256SUMS
           tag="milano-${GITHUB_SHA:0:8}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Milano / $tag" --notes "Prova Android ARM64, firma debug, pacchetto separato com.fcostantino.ultimacorsa.milano.notte. Gameplay Godot 4.8 a 24 fps con input simulati. Dati © OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright), estratto in work/milano_sorgenti/ticinese.json. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia. Verifica fisica ancora da fare." Milano.apk Milano.mp4 Milano.jpg android.png SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Milano Notte 0.2.0 / $tag" --notes "Milano Notte 0.2.0. Nuove facciate, pavé bagnato, illuminazione, tram e comandi di guida. Confronto.jpg mostra prima la 0.1.0, poi la 0.2.0. Prova Android ARM64, firma debug, pacchetto separato com.fcostantino.ultimacorsa.milano.notte. Gameplay Godot 4.8 a 24 fps con input simulati. Dati © OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright), estratto in work/milano_sorgenti/ticinese.json. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia. Verifica fisica ancora da fare." Milano.apk Milano.mp4 Milano.jpg android.png Confronto.jpg SHA256SUMS
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.size,.url]'

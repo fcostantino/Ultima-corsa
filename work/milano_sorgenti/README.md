@@ -2,11 +2,11 @@
 
 La scena Godot 4.8 usa la base della PR 3, ramo studio/parchetto-3d, commit 9e60900fb261b2d768cf690b645ad20d15fb117e. Riutilizza i due modelli GLB, il calcolo della posa e dell’appoggio del piede, la gestione del tocco e gli effetti sonori. La guida segue una traiettoria assistita, con sterzo laterale, freno, gas e turbo alimentato dalle corone.
 
-## Integrazione e avvio
+## Milano Notte 0.2.0
 
-Nel progetto completo estrai l’archivio, importa garage/project.godot con Godot 4.8 e premi F5. Per la vecchia pista apri garage/ride.tscn e premi F6. Il progetto completo configura Android ARM64, Vulkan e il pacchetto separato com.fcostantino.ultimacorsa.milano.
+Sul ramo milano/sfide-navigli importa garage/project.godot con Godot 4.8 e premi F5. Per la vecchia pista apri garage/ride.tscn e premi F6. L’APK di prova usa Vulkan su Android ARM64 e il pacchetto com.fcostantino.ultimacorsa.milano.notte. Può convivere con Milano 0.1.0, con classifiche locali indipendenti.
 
-Se lavori nel repository, applica la patch sulla base indicata con git apply --check e poi git apply. La patch aggiunge soltanto garage/milano e work/milano_sorgenti. Non cambia l’avvio o la pubblicazione di Pista. Per provare Milano apri garage/milano/boot.tscn e premi F6. Per riprodurre le impostazioni del progetto autonomo, usa i due file di configurazione di questa cartella al posto di quelli in garage in una copia di prova.
+La scena usa una luce calda che segue il lampione più vicino, ombre di contatto, riflessi calcolati in funzione della camera e un panorama al crepuscolo. Le superfici della città usano un modello di luce semplificato, con texture di facciata, vegetazione e passanti su piani. Il profilo del Duomo è scenografico. Le sei nuove texture sono state generate per il gioco. I fotogrammi e il filmato di verifica provengono dal motore di gioco.
 
 ## Sfide proposte
 
@@ -35,7 +35,7 @@ Dalla radice del progetto, con Godot 4.8 disponibile nel PATH, esegui i comandi 
 
 I test simulano gli input. Per controllare fluidità, resa visiva e compatibilità occorre una prova grafica sul dispositivo di destinazione.
 
-Le mesh e la texture sono già incluse. Per aggiornare le geometrie esegui i comandi seguenti dalla radice.
+Le mesh e le texture sono già incluse. Per aggiornare le geometrie esegui i comandi seguenti dalla radice.
 
     node work/milano_sorgenti/bake.cjs
     python3 work/milano_sorgenti/drawmap.py
