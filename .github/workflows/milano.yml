@@ -5,7 +5,22 @@ on:
 permissions:
   contents: read
 jobs:
+  palette:
+    if: startsWith(github.event.head_commit.message, 'Palette ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          which montage || (sudo apt-get update -qq && sudo apt-get install -y imagemagick)
+          cd garage/milano
+          montage case.png pave.png alberi.png folla.png tram.png cielo.png -background '#606060' -tile 2x3 -geometry '480x400+1+1' /tmp/s.jpg
+          base64 -w0 /tmp/s.jpg | fold -w 3000 | sed 's/^/VIEW0_/'
+          echo
+          curl -fsSL "https://github.com/fcostantino/Ultima-corsa/releases/download/milano-ee6b96a4/android.png" -o /tmp/p.png
+          convert /tmp/p.png -resize 900x -quality 83 jpg:- | base64 -w0 | fold -w 3000 | sed 's/^/VIEW1_/'
+          echo
   build:
+    if: "!startsWith(github.event.head_commit.message, 'Palette ')"
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
@@ -50,6 +65,7 @@ jobs:
           path: Milano.apk
           if-no-files-found: error
   gameplay:
+    if: "!startsWith(github.event.head_commit.message, 'Palette ')"
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
