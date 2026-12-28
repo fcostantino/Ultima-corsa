@@ -25,7 +25,7 @@ func run():
 		game.action("start")
 		for n in 170:game._physics_process(1./60)
 		game.pad.fingers[0]="gas"
-		for n in [104,318,207][id]:game._physics_process(1./60)
+		for n in [104,318,388][id]:game._physics_process(1./60)
 		await capture(id+1)
 		if id==0:
 			game.high=true

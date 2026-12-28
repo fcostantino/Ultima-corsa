@@ -1,8 +1,8 @@
 extends "res://pad.gd"
 const Title=preload("res://milano/f.ttf")
 const Map=preload("res://milano/ticinese.svg")
-const Gold=Color("ffcc42")
-const Ink=Color("141225")
+const Gold=Color("ffce78")
+const Ink=Color("101a2b")
 var zones:={}
 
 func touch(e):
@@ -22,8 +22,16 @@ func title(pos:Vector2,text:String,n:int,c:=W):
 func button(a:String,x:float,y:float,w:float,text:String,primary:=false):
 	var box:=Rect2(x,y,w,65)
 	zones[a]=box
-	panel(box,Gold if primary else Color("26233cee"),14)
+	panel(box,Gold if primary else Color("111e31b8"),9)
 	draw_string(Title,Vector2(x,y+44),text,HORIZONTAL_ALIGNMENT_CENTER,w,31,Ink if primary else W)
+
+func fade(rect:Rect2,start:Color,finish:Color,vertical:=true):
+	var points:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+	draw_polygon(points,PackedColorArray([start,start if vertical else finish,finish,finish if vertical else start]))
+
+func ring(pos:Vector2,radius:float,down:bool,accent:Color):
+	draw_circle(pos,radius,Color(accent,.24) if down else Color("08102341"),true,-1,true)
+	draw_arc(pos,radius,0,TAU,80,Color(accent,1. if down else .78),3 if down else 2,true)
 
 func _draw():
 	if not game or game.road==null:return
@@ -37,8 +45,9 @@ func _draw():
 	var road=game.road
 	var mode:String=game.mode
 	if mode=="menu":
-		for j in 90:
-			draw_rect(Rect2(j*w*.008,0,w*.008+.5,h),Color(.035,.035,.115,.96*clampf(1.48-j/57.,0,1)))
+		fade(Rect2(0,0,w*.71,h),Color("040b19fe"),Color("050f1d00"),false)
+		fade(Rect2(0,0,w*.60,h),Color("061326d9"),Color("040c1700"),false)
+		fade(Rect2(0,h-260,w,260),Color("050b1500"),Color("050b15c4"))
 		var y:=cy-360
 		title(Vector2(68,y+132),"ULTIMA",142)
 		title(Vector2(100,y+238),"CORSA",151,Gold)
@@ -54,7 +63,7 @@ func _draw():
 		button("next",154,y+560,68,"›")
 		button("start",241,y+560,206,"GAREGGIA",true)
 		button("map",462,y+560,138,"MAPPA")
-		label(Vector2(76,y+674),"Trascina a sinistra per sterzare. Tieni premuto GAS.",18)
+		label(Vector2(76,y+674),"Trascina a sinistra per sterzare. Tieni premuto » per accelerare.",18)
 		button("sound",w-162,29,127,"MUTO" if game.muted else "AUDIO")
 		return
 	if mode=="map":
@@ -100,32 +109,49 @@ func _draw():
 		button("home",x+469,cy+95,190,"SFIDE")
 		return
 	if game.impact>0:draw_rect(Rect2(0,0,w,h),Color(1,.15,.035,.23*game.impact))
-	panel(Rect2(34,26,748,68),DARK,16)
-	title(Vector2(54,73),details[1].to_upper(),31)
-	title(Vector2(350,73),"%d m"%maxi(0,ceili(road.length-game.distance_run)),32,Gold)
+	fade(Rect2(0,0,w,136),Color("030918cd"),Color("03091800"))
+	fade(Rect2(0,h-168,w,168),Color("03091800"),Color("0309189d"))
+	title(Vector2(43,58),details[1].to_upper(),31)
+	title(Vector2(333,58),"%d m"%maxi(0,ceili(road.length-game.distance_run)),30,Gold)
 	var score:String=("%d° / 2"%(1 if game.distance_run>game.rival_s else 2)) if id==0 else ("%d / 9"%game.score if id==1 else "%d / 1 URTI"%game.hits)
-	title(Vector2(494,73),score,30)
-	title(Vector2(641,73),"%.1f s"%maxf(0,game.clock if id==0 else (70 if id==1 else 62)-game.clock),32,Gold)
-	draw_line(Vector2(53,92),Vector2(53+game.progress*708,92),Gold,4)
-	button("sound",w-439,27,118,"MUTO" if game.muted else "AUDIO")
-	button("camera",w-309,27,139,"VISTA "+("2" if game.high else "1"))
-	button("pause",w-158,27,124,"PAUSA")
-	var o:=origin if steering_id!=-1 else Vector2(192,h-145)
-	draw_circle(o,101,DARK)
-	draw_arc(o,101,0,TAU,64,W,2,true)
-	title(o+Vector2(-87,13),"‹",47)
-	title(o+Vector2(69,13),"›",47)
-	draw_circle(o+Vector2(analog*65,0),35,Gold if steering_id!=-1 else W,true,-1,true)
-	pedal(Vector2(w-315,h-121),151,"FRENO","brake",Color("ff8669"))
-	pedal(Vector2(w-136,h-121),179,"GAS","gas",W)
-	pedal(Vector2(w-136,h-263),179,"TURBO","boost",Gold)
-	draw_line(Vector2(w-200,h-225),Vector2(w-200+1.28*game.turbo,h-225),Gold,6)
-	panel(Rect2(center-78,h-69,156,56),DARK,15)
-	title(Vector2(center-54,h-28),"%02d"%roundi(game.speed*3.6),40)
-	title(Vector2(center-1,h-29),"km/h",25,Gold)
+	title(Vector2(center-86,58),score,30)
+	title(Vector2(center+22,58),"%.1f s"%maxf(0,game.clock if id==0 else (70 if id==1 else 62)-game.clock),30,Gold)
+	draw_line(Vector2(43,76),Vector2(406,76),Color(W,.42),2)
+	draw_line(Vector2(43,76),Vector2(43+game.progress*363,76),Gold,3)
+	for j in 3:
+		var action:String=["sound","camera","pause"][j]
+		var captions:Array=["MUTO" if game.muted else "AUDIO","VISTA "+("2" if game.high else "1"),"PAUSA"]
+		var x:=w-332+j*102.
+		zones[action]=Rect2(x,7,100,84)
+		draw_string(Title,Vector2(x,57),captions[j],HORIZONTAL_ALIGNMENT_CENTER,100,25,W)
+	var o:=origin if steering_id!=-1 else Vector2(151,h-135)
+	ring(o,86,steering_id!=-1,W)
+	title(o+Vector2(-74,11),"‹",39)
+	title(o+Vector2(57,11),"›",39)
+	draw_circle(o+Vector2(analog*54,0),24,Color(Gold if steering_id!=-1 else W,.82),true,-1,true)
+	var gas:=Vector2(w-130,h-126)
+	var brake:=Vector2(w-291,h-102)
+	var nitro:=Vector2(w-125,h-273)
+	ring(gas,70,game.held("gas"),W)
+	ring(brake,46,game.held("brake"),W)
+	ring(nitro,44,game.held("boost"),Gold)
+	for j in 2:
+		var tip:=gas+Vector2(j*21+1,0)
+		draw_polyline(PackedVector2Array([tip+Vector2(-20,-20),tip,tip+Vector2(-20,20)]),W,8,true)
+	draw_arc(brake,19,0,TAU,40,W,3,true)
+	draw_arc(brake,26,-.79,.79,16,W,3,true)
+	draw_arc(brake,26,PI-.79,PI+.79,16,W,3,true)
+	draw_circle(brake,6,W,true,-1,true)
+	title(nitro+Vector2(-29,8),"TURBO",21,Gold)
+	draw_arc(nitro,49,-PI*.5,TAU*game.turbo/100.-PI*.5,80,Gold,4,true)
+	title(Vector2(center-54,h-34),"%02d"%roundi(game.speed*3.6),52)
+	title(Vector2(center+5,h-35),"km/h",24)
+	for j in 5:
+		var a:=Vector2(center-54+23*j,h-19)
+		draw_line(a,a+Vector2(18,0),Gold if game.speed>j*3. else Color(W,.36),4)
 	var msg:String=game.notice if game.hint_time>0 else ""
 	if mode=="count":msg=details[4] if game.countdown>1.8 else str(ceili(game.countdown/.6))
 	if msg!="":
 		var width:=Title.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,36).x
-		panel(Rect2(center-width/2-26,123,width+52,60),Gold,11)
-		title(Vector2(center-width/2,165),msg,36,Ink)
+		panel(Rect2(center-width/2-23,100,width+46,55),Color("091221a8"),14)
+		title(Vector2(center-width/2,140),msg,36,Gold)

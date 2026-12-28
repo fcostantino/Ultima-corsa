@@ -40,8 +40,8 @@ function city(){
  }
  function cafe(x,s,n){
   const u=[.006,.237,.518,.748,.998],w=1.86*(u[n+1]-u[n])*3.08
-  const h=n===1?1.64:1.9
-  face(x,.085,w,h,s,white,11,[u[n]*2048,489,2048*(u[n+1]-u[n]),1045])
+  const h=n===1?1.66:2.00
+  face(x,.041,w,h,s,white,11,[u[n]*2048,465,2048*(u[n+1]-u[n]),1115])
   out=G;floor(x-w*.65,x+w*.65,s-.48,s+.48,.131,dark,6);out=A
  }
  function halo(x,y,s,w,k=5){
@@ -60,14 +60,14 @@ function city(){
      }
     }
   }
-  if(idx===1&&s<204){floor(-26,-5.65,s,t,.11,[.42,.45,.51],3);if(s%8===0)tree(-9,s,1,9)}
+  if(idx===1&&s<204){floor(-26,-5.65,s,t,.11,[.42,.45,.51],3);if(s%8===0)tree(-9,s,(s/8+9)%3,8.35+R()*1.7)}
   if(wet){
    floor(-26,-5.65,s,t,-.65,white,4)
    wall(-5.65,-1,1.11,s,t,dark);floor(-26,-21,s,t,0,stone)
    wall(-21,-1,1,s,t,dark)
    for(let h of [.36,.81,1.13]){wall(-5.48,h,.048,s,t,dark);floor(-5.52,-5.44,s,t,h+.048,stone)}
    for(let j=0;j<4;j++)prism(-5.45,.1,s+j,.067,1.09,.075,dark)
-   if(s%8===0)prism(-5.45,.11,s,.26,1.13,.3,stone)
+   if(s%8===0)prism(-5.45,.11,s,.183,1.13,.21,dark)
   }
   if(s%16===0){
    for(let i of [-1,1]){
@@ -102,8 +102,12 @@ function city(){
     if(n===0||n===3){
      let tint=n===3?[.095,.185,.18]:[.39,.09,.075]
      let a=s+1.1,b=t-2.1
-     Q(P(xx-side*1.36,2.77,a),P(xx-side*1.36,2.77,b),P(xx,3.54,b),P(xx,3.54,a),tint)
-     wall(xx-side*1.36,2.61,.16,a,b,tint)
+     for(let j=0;j<24;j++){
+      let u=a+(b-a)*j/24,v=a+(b-a)*(j+1)/24
+      let cloth=tint.map(k=>k*(j%2?.87:1.09))
+      Q(P(xx-side*1.36,2.77,u),P(xx-side*1.36,2.77,v),P(xx,3.54,v),P(xx,3.54,u),cloth)
+      wall(xx-side*1.36,2.61,.16,u,v,cloth)
+     }
      wall(xx-side*1.37,2.61,.024,a,b,light)
      for(let v=a+.26;v<b;v+=.77){
       face(xx-side*1.22,2.50,.075,.09,v,[1,.91,.72])
@@ -162,7 +166,28 @@ function city(){
  function sprite(w,y,h,col,k,r){function pt(x,y){return [x,y,0,0,0,0]}
  Q(pt(-w/2,y+h),pt(w/2,y+h),pt(w/2,y),pt(-w/2,y),col,k,r)}
  let prize=object(()=>sprite(1.24,.49,1.24,white,1,[922,1541,204,204]))
- let barrier=object(()=>sprite(1.9,0,1.04,white,1,[1501,1877,326,169]))
+ let barrier=object(()=>{
+  function pt(x,y,z=0){return [x,y,z,0,0,0]}
+  function plank(x,y,w,h,z,col){
+   Q(pt(x,y,z),pt(x+w,y,z),pt(x+w,y+h,z),pt(x,y+h,z),col)
+   Q(pt(x,y+h,z),pt(x+w,y+h,z),pt(x+w,y+h,z+.078),pt(x,y+h,z+.078),col.map(k=>Math.min(k*1.45,1)))
+   for(let u of [x,x+w])Q(pt(u,y,z),pt(u,y,z+.078),pt(u,y+h,z+.078),pt(u,y+h,z),col.map(k=>k*.57))
+  }
+  for(let x of [-.72,.72]){
+   plank(x-.115,.005,.23,.09,-.077,dark)
+   plank(x-.042,.08,.084,.94,.045,[.22,.21,.23])
+   plank(x-.085,.991,.17,.046,.017,dark)
+   plank(x-.062,1.04,.124,.116,.017,[1,.6,.165])
+  }
+  for(let y of [.31,.71]){
+   plank(-.97,y,1.94,.2,0,[.842,.8,.725])
+   for(let i=0;i<5;i++){
+    let x=-.94+i*.388
+    Q(pt(x,y,-.012),pt(x+.176,y,-.012),pt(x+.308,y+.2,-.012),pt(x+.132,y+.2,-.012),[.82,.146,.054])
+   }
+   for(let x of [-.72,.72])plank(x-.016,y+.09,.032,.031,-.018,dark)
+  }
+ })
  let shade=object(()=>Q([-1,.024,-1.65,0,0,0],[1,.024,-1.65,0,0,0],[1,.024,.98,0,0,0],[-1,.024,.98,0,0,0],[.029,.016,.06],6))
  let tram=object(()=>{
   sprite(2.40,.028,3.775,white,12,[292,924,467,1084])

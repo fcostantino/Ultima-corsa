@@ -80,9 +80,9 @@ func _ready():
 	var other:=preload("res://kinki.glb").instantiate()
 	opponent.add_child(other)
 	var rival_body=other.get_node("Kinki")
-	var suit:StandardMaterial3D=rival_body.mesh.surface_get_material(0).duplicate()
-	suit.albedo_color=Color("ffe994")
-	suit.roughness=.74
+	var suit:=ShaderMaterial.new()
+	suit.shader=preload("res://milano/zeta.gdshader")
+	suit.set_shader_parameter("skin",rival_body.mesh.surface_get_material(0).albedo_texture)
 	rival_body.material_override=suit
 	records.load("user://sfide.cfg")
 	select_race(0)
