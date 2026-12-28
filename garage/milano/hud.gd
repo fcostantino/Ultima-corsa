@@ -114,8 +114,8 @@ func _draw():
 	title(Vector2(43,58),details[1].to_upper(),31)
 	title(Vector2(333,58),"%d m"%maxi(0,ceili(road.length-game.distance_run)),30,Gold)
 	var score:String=("%d° / 2"%(1 if game.distance_run>game.rival_s else 2)) if id==0 else ("%d / 9"%game.score if id==1 else "%d / 1 URTI"%game.hits)
-	title(Vector2(center-86,58),score,30)
-	title(Vector2(center+22,58),"%.1f s"%maxf(0,game.clock if id==0 else (70 if id==1 else 62)-game.clock),30,Gold)
+	title(Vector2(center-88,58),score,30)
+	title(Vector2(center+57,58),"%.1f s"%maxf(0,game.clock if id==0 else (70 if id==1 else 62)-game.clock),30,Gold)
 	draw_line(Vector2(43,76),Vector2(406,76),Color(W,.42),2)
 	draw_line(Vector2(43,76),Vector2(43+game.progress*363,76),Gold,3)
 	for j in 3:

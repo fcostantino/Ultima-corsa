@@ -69,10 +69,18 @@ vec3 canal(vec2 p){
 
 void fragment(){
  vec3 c=COLOR.rgb;
- if(tile==1){
+ if(tile==1||tile==13){
   vec4 a=texture(atlas,UV);
   if(a.a<.45)discard;
   c*=a.rgb;
+  if(tile==13){
+   vec2 local=(UV*2048.-vec2(1024.,1643.))/102.;
+   float gleam=smoothstep(.86,1.,cos(local.x*3.+local.y*1.6-TIME*3.2));
+   float edge=smoothstep(.51,.91,length(local));
+   vec3 gold=mix(vec3(.94,.49,.075),vec3(1.,.945,.61),.46+.33*sin(local.y*6.-local.x*2.)+.34*gleam);
+   c=mix(vec3(.08,.051,.041)+.18*gleam,gold,smoothstep(.35,.76,c.r));
+   c+=edge*vec3(.23,.115,.025);
+  }
  }else if(tile==2||tile==3){
   c*=stone(UV2,tile==3);
  }else if(tile==4){

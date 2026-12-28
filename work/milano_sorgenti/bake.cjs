@@ -40,8 +40,8 @@ function city(){
  }
  function cafe(x,s,n){
   const u=[.006,.237,.518,.748,.998],w=1.86*(u[n+1]-u[n])*3.08
-  const h=n===1?1.66:2.00
-  face(x,.041,w,h,s,white,11,[u[n]*2048,465,2048*(u[n+1]-u[n]),1115])
+  const h=n===1?1.67:1.923
+  face(x,.075,w,h,s,white,11,[u[n]*2048,3,2048*(u[n+1]-u[n]),2042])
   out=G;floor(x-w*.65,x+w*.65,s-.48,s+.48,.131,dark,6);out=A
  }
  function halo(x,y,s,w,k=5){
@@ -60,7 +60,7 @@ function city(){
      }
     }
   }
-  if(idx===1&&s<204){floor(-26,-5.65,s,t,.11,[.42,.45,.51],3);if(s%8===0)tree(-9,s,(s/8+9)%3,8.35+R()*1.7)}
+  if(idx===1&&s<204){floor(-26,-5.65,s,t,.11,[.42,.45,.51],3);if(s%8===0)tree(-9,s,(s/8+9)%3,8.35+R()*1.7);if(s%16===0)cafe(-6.87,s+3,(s/16+4)%4)}
   if(wet){
    floor(-26,-5.65,s,t,-.65,white,4)
    wall(-5.65,-1,1.11,s,t,dark);floor(-26,-21,s,t,0,stone)
@@ -165,7 +165,7 @@ function city(){
  function object(fn){let ar=[];out=ar;fn();return ar}
  function sprite(w,y,h,col,k,r){function pt(x,y){return [x,y,0,0,0,0]}
  Q(pt(-w/2,y+h),pt(w/2,y+h),pt(w/2,y),pt(-w/2,y),col,k,r)}
- let prize=object(()=>sprite(1.24,.49,1.24,white,1,[922,1541,204,204]))
+ let prize=object(()=>sprite(1.04,.59,1.04,white,13,[922,1541,204,204]))
  let barrier=object(()=>{
   function pt(x,y,z=0){return [x,y,z,0,0,0]}
   function plank(x,y,w,h,z,col){

@@ -27,6 +27,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 timeout 80 xvfb-run -a ./engine --path garage --resolution 1280x720 --audio-driver Dummy --script res://shots_tmp.gd 2>&1 | tee look.log
           grep -q VISTE_OK look.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' import.log mesh.log look.log; then exit 1; fi
+      - name: Controllo scene Godot
+        run: |
+          cd garage/milano
+          for n in A{0,1,2} G{0,1,2} barrier tram shade prize; do
+            echo "BLOB_$n $(git hash-object "$n.scn")"
+            base64 -w0 "$n.scn" | fold -w 3000 | sed "s/^/SCN_${n}_/"
+            echo
+          done
   build:
     if: "!startsWith(github.event.head_commit.message, 'Look ')"
     runs-on: ubuntu-latest
