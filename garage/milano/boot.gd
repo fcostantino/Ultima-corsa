@@ -8,7 +8,7 @@ const SAFE := "user://light_mode"
 func mark(path:String):
 	var file:=FileAccess.open(path,FileAccess.WRITE)
 	if file:
-		file.store_line("0.1.0")
+		file.store_line("0.2.0")
 		file.close()
 
 func _ready():
@@ -16,7 +16,7 @@ func _ready():
 	if simple: mark(SAFE)
 	mark(FLAG)
 	var driver:=RenderingServer.get_current_rendering_driver_name()
-	print("MILANO_BOOT 0.1.0 ",driver," light=",simple)
+	print("MILANO_BOOT 0.2.0 ",driver," light=",simple)
 	var title:=Label.new()
 	title.text="ULTIMA CORSA   /   MILANO\n"+("Avvio leggero" if simple else "Preparazione del quartiere")
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER

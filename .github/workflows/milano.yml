@@ -5,22 +5,30 @@ on:
 permissions:
   contents: read
 jobs:
-  palette:
-    if: startsWith(github.event.head_commit.message, 'Palette ')
+  look:
+    if: startsWith(github.event.head_commit.message, 'Look ')
     runs-on: ubuntu-latest
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          which montage || (sudo apt-get update -qq && sudo apt-get install -y imagemagick)
-          cd garage/milano
-          montage case.png pave.png alberi.png folla.png tram.png cielo.png -background '#606060' -tile 2x3 -geometry '480x400+1+1' /tmp/s.jpg
-          base64 -w0 /tmp/s.jpg | fold -w 3000 | sed 's/^/VIEW0_/'
-          echo
-          curl -fsSL "https://github.com/fcostantino/Ultima-corsa/releases/download/milano-ee6b96a4/android.png" -o /tmp/p.png
-          convert /tmp/p.png -resize 900x -quality 83 jpg:- | base64 -w0 | fold -w 3000 | sed 's/^/VIEW1_/'
-          echo
+      - name: Confronta menu e gare
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o g48.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  g48.zip" | sha256sum -c -
+          unzip -q g48.zip
+          mv Godot_v4.8-stable_linux.x86_64 engine
+          cp work/milano_sorgenti/shots.gd garage/shots_tmp.gd
+          ./engine --headless --path garage --editor --import 2>&1 | tee import.log
+          node work/milano_sorgenti/bake.cjs
+          cp work/milano_sorgenti/mesh.gd garage/mesh_tmp.gd
+          timeout 70 ./engine --headless --path garage -s mesh_tmp.gd 2>&1 | tee mesh.log
+          grep -q BAKED mesh.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 80 xvfb-run -a ./engine --path garage --resolution 1280x720 --audio-driver Dummy --script res://shots_tmp.gd 2>&1 | tee look.log
+          grep -q VISTE_OK look.log
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' import.log mesh.log look.log; then exit 1; fi
   build:
-    if: "!startsWith(github.event.head_commit.message, 'Palette ')"
+    if: "!startsWith(github.event.head_commit.message, 'Look ')"
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
@@ -65,7 +73,7 @@ jobs:
           path: Milano.apk
           if-no-files-found: error
   gameplay:
-    if: "!startsWith(github.event.head_commit.message, 'Palette ')"
+    if: "!startsWith(github.event.head_commit.message, 'Look ')"
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
@@ -120,7 +128,7 @@ jobs:
             adb shell wm size 720x1280
             adb install Milano.apk
             adb logcat -c
-            adb shell monkey -p com.fcostantino.ultimacorsa.milano -c android.intent.category.LAUNCHER 1
+            adb shell monkey -p com.fcostantino.ultimacorsa.milano.notte -c android.intent.category.LAUNCHER 1
             for i in $(seq 1 90); do if adb logcat -d -s godot | grep -q MILANO_DRAWN; then break; fi; sleep 2; done
             adb logcat -d | grep -Ei "godot|FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" | tail -70
             adb logcat -d -s godot | grep MILANO_DRAWN
@@ -144,9 +152,9 @@ jobs:
             adb exec-out screencap -p > android.png
             adb shell input keyevent KEYCODE_HOME
             sleep 2
-            adb shell monkey -p com.fcostantino.ultimacorsa.milano -c android.intent.category.LAUNCHER 1
+            adb shell monkey -p com.fcostantino.ultimacorsa.milano.notte -c android.intent.category.LAUNCHER 1
             sleep 4
-            adb shell pidof com.fcostantino.ultimacorsa.milano
+            adb shell pidof com.fcostantino.ultimacorsa.milano.notte
             adb logcat -d -s godot | tail -30
       - uses: actions/upload-artifact@v4
         if: always()
@@ -171,5 +179,5 @@ jobs:
         run: |
           sha256sum Milano.apk Milano.mp4 Milano.jpg android.png | tee SHA256SUMS
           tag="milano-${GITHUB_SHA:0:8}"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Milano / $tag" --notes "Prova Android ARM64, firma debug, pacchetto separato com.fcostantino.ultimacorsa.milano. Gameplay Godot 4.8 a 24 fps con input simulati. Dati © OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright), estratto in work/milano_sorgenti/ticinese.json. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia. Verifica fisica ancora da fare." Milano.apk Milano.mp4 Milano.jpg android.png SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Ultima Corsa · Milano / $tag" --notes "Prova Android ARM64, firma debug, pacchetto separato com.fcostantino.ultimacorsa.milano.notte. Gameplay Godot 4.8 a 24 fps con input simulati. Dati © OpenStreetMap contributors (ODbL 1.0, https://www.openstreetmap.org/copyright), estratto in work/milano_sorgenti/ticinese.json. Kinki di Abrazafarolas https://sketchfab.com/models/463aec0bae364885a908d5434703bbbf CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ con adattamenti alla posa, texture e braccia. Verifica fisica ancora da fare." Milano.apk Milano.mp4 Milano.jpg android.png SHA256SUMS
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | [.name,.size,.url]'

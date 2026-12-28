@@ -1,13 +1,14 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never, fog_disabled;
-uniform sampler2D atlas : filter_linear_mipmap,repeat_disable;
 void fragment(){
- vec4 tex=texture(atlas,UV);
- if(COLOR.a>5.5/255.){
-  ALBEDO=vec3(.018,.012,.03);
-  ALPHA=.78*max(0.,1.-dot(UV*2.-1.,UV*2.-1.));
+ float r=length(UV*2.-1.);
+ float key=COLOR.a*255.;
+ if(abs(key-6.)<.48){
+  ALBEDO=vec3(.005,.007,.021);
+  ALPHA=.86*(1.-smoothstep(.12,.97,r));
  }else{
-  ALBEDO=OUTPUT_IS_SRGB?tex.rgb:pow(tex.rgb,vec3(2.2));
-  ALPHA=tex.a*(1.-smoothstep(45.,115.,-VERTEX.z));
+  vec3 warm=mix(vec3(1.,.468,.095),vec3(1.,.91,.62),1.-smoothstep(0.,.22,r));
+  ALBEDO=OUTPUT_IS_SRGB?warm:pow(warm,vec3(2.2));
+  ALPHA=(.43*exp(-r*4.8)+.39*exp(-r*19.))*(1.-smoothstep(40.,102.,-VERTEX.z));
  }
 }

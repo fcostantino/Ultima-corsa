@@ -25,6 +25,8 @@ var objects:=[]
 var matte:=ShaderMaterial.new()
 var glow:=ShaderMaterial.new()
 var shadow:Node3D
+var second_shadow:Node3D
+var window_light:=OmniLight3D.new()
 
 func _ready():
 	pad.free()
@@ -33,19 +35,22 @@ func _ready():
 	var env:=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
-	var sky:=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("101936")
-	sky.sky_horizon_color=Color("ec8d7a")
-	sky.sky_curve=.16
-	sky.ground_horizon_color=sky.sky_horizon_color
+	var sky:=ShaderMaterial.new()
+	sky.shader=preload("res://milano/cielo.gdshader")
+	sky.set_shader_parameter("panorama",preload("res://milano/cielo.png"))
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("ccdaff")
-	env.ambient_light_energy=.62
+	env.ambient_light_color=Color("b6caff")
+	env.ambient_light_energy=.46
 	camera.environment=env
 	camera.far=124.
-	light_at(Vector3(-5,5,4),Color("ffc38c"),1.02,not simple)
-	light_at(Vector3(3,3,-4),Color("ffcca5"),.63,false)
+	light_at(Vector3(-5,5,4),Color("fcab66"),.92,not simple)
+	light_at(Vector3(3,3,-4),Color("bbd9ff"),.82,false)
+	if not simple:
+		add_child(window_light)
+		window_light.light_color=Color("ffad63")
+		window_light.omni_range=9.
+		window_light.omni_attenuation=1.38
 	add_child(vehicle)
 	vehicle.add_child(scooter)
 	vehicle.add_child(rider)
@@ -63,16 +68,21 @@ func _ready():
 	add_child(district)
 	matte.shader=preload("res://milano/citta.gdshader")
 	glow.shader=preload("res://milano/luci.gdshader")
-	for mat in [matte,glow]:mat.set_shader_parameter("atlas",preload("res://milano/a.webp"))
+	matte.set_shader_parameter("atlas",preload("res://milano/a.webp"))
+	matte.set_shader_parameter("facades",preload("res://milano/case.png"))
+	matte.set_shader_parameter("granite",preload("res://milano/pave.png"))
+	matte.set_shader_parameter("foliage",preload("res://milano/alberi.png"))
+	matte.set_shader_parameter("street",preload("res://milano/folla.png"))
+	matte.set_shader_parameter("trolley",preload("res://milano/tram.png"))
+	matte.set_shader_parameter("skyline",preload("res://milano/cielo.png"))
 	add_child(opponent)
 	opponent.add_child(preload("res://scooter.glb").instantiate())
 	var other:=preload("res://kinki.glb").instantiate()
 	opponent.add_child(other)
 	var rival_body=other.get_node("Kinki")
 	var suit:StandardMaterial3D=rival_body.mesh.surface_get_material(0).duplicate()
-	suit.albedo_color=Color("76ffcb")
-	suit.emission_enabled=true
-	suit.emission=Color("126553")
+	suit.albedo_color=Color("ffe994")
+	suit.roughness=.74
 	rival_body.material_override=suit
 	records.load("user://sfide.cfg")
 	select_race(0)
@@ -93,6 +103,7 @@ func select_race(n:int):
 	piece("A%d"%race)
 	if not simple:piece("G%d"%race)
 	shadow=piece("shade")
+	second_shadow=piece("shade")
 	var lanes=[0,-2.36,2.36,-2.36,0,2.36,0,-2.36,2.36,0,-2.36,2.36,0]
 	for j in 13:
 		var s:=21.+j*(road.length-51.)/12.
@@ -257,6 +268,9 @@ func update_objects():
 		if o.kind=="prize":n.position.y+=.11*sin(clock*3.+o.s)
 	opponent.visible=race==0 and mode not in ["menu","map"] and rival_s-distance_run>-3.
 	opponent.transform=road.frame(rival_s,1.98+.46*sin(clock*1.3))
+	second_shadow.visible=opponent.visible
+	var f:=opponent.transform
+	second_shadow.transform=Transform3D(Basis(f.basis.z,Vector3.UP,-f.basis.x),f.origin)
 	opponent.rotate_object_local(Vector3.RIGHT,.056*sin(clock))
 
 func animate(dt:float,accel:float,brake:float):
@@ -297,11 +311,18 @@ func animate(dt:float,accel:float,brake:float):
 	shadow.transform=Transform3D(Basis(track.basis.z,Vector3.UP,-track.basis.x),track.origin)
 	var menu:=mode in ["menu","map"]
 	var tall:=not menu and high
-	var angle:=-.71 if menu else -.105-steer*.073
+	var angle:=-.71 if menu else -.075-steer*.064
 	var forward:=track.basis.x*cos(angle)+track.basis.z*sin(angle)
-	var dist:=3.65 if menu else (6.6 if tall else 4.15+speed*.032)
-	var height:=1.69 if menu else (6.8 if tall else 2.37)
-	var slope:=.23 if menu else (.635 if tall else .226)
+	var dist:=3.65 if menu else (6.6 if tall else 3.99+speed*.029)
+	var height:=1.69 if menu else (6.8 if tall else 2.21)
+	var slope:=.23 if menu else (.635 if tall else .168)
+	matte.set_shader_parameter("rider",Vector2(offset,s))
+	matte.set_shader_parameter("eye",Vector3(offset-dist*sin(angle),s-dist*cos(angle),height))
+	matte.set_shader_parameter("braking",brake)
+	if not simple:
+		var lamp_s:=roundf(s/14.)*14.
+		window_light.position=road.frame(lamp_s,4.14).origin+Vector3.UP*3.44
+		window_light.light_energy=2.1*(1.-smoothstep(4.,7.,absf(s-lamp_s)))
 	camera.position=track.origin-forward*dist+Vector3.UP*height
 	camera.fov=46. if menu else (54. if tall else 52.+r*7.)
 	camera.look_at(camera.position+forward*cos(slope)-Vector3.UP*sin(slope))

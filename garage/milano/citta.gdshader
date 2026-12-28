@@ -1,37 +1,100 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, fog_disabled;
+// Atlas colours are graded in display space, then decoded for mobile Vulkan.
 uniform sampler2D atlas : filter_linear_mipmap,repeat_disable;
+uniform sampler2D facades : filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D granite : filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D foliage : filter_linear_mipmap,repeat_disable;
+uniform sampler2D street : filter_linear_mipmap,repeat_disable;
+uniform sampler2D trolley : filter_linear_mipmap,repeat_disable;
+uniform sampler2D skyline : filter_linear_mipmap,repeat_disable;
+uniform vec2 rider;
+uniform vec3 eye;
+uniform float braking;
 varying flat int tile;
 void vertex(){
  tile=int(0.5+COLOR.a*255.);
 }
+float falloff(vec2 d){return 1./(1.+dot(d,d));}
+float period(float s){return mod(s+7.,14.)-7.;}
+
+vec3 stone(vec2 p,bool walk){
+ vec2 uv=p/vec2(2.85,2.52);
+ vec3 a=texture(granite,uv).rgb;
+ float l=dot(a,vec3(.3,.55,.15));
+ float cloud=texture(granite,p.yx*.073).r;
+ float moist=smoothstep(.12,.48,cloud+.21*(l-.27));
+ float grain=clamp(3.4*l-.3,.0,1.3);
+ vec2 d=vec2(abs(p.x)-4.32,period(p.y));
+ float lamp=falloff(d*vec2(.52,.38));
+ float store_light=smoothstep(1.7,7.6,p.x)*(.75+.25*cos(p.y*1.52));
+ vec3 base=a*vec3(.53,.69,.97)*(.87+cloud*.7);
+ vec3 amber=vec3(1.,.51,.19);
+ base+=amber*(lamp*.71+store_light*.66)*grain;
+ // Project the reflected lamps into road coordinates. The broken edges follow the stones.
+ vec2 q=p+(p-eye.xy)*3.44/eye.z;
+ float scatter=(l-.32)*1.48+(cloud-.3)*2.1;
+ vec2 flare=vec2(abs(q.x)-4.28+scatter,period(q.y)+scatter*2.);
+ float spec=falloff(flare*vec2(1.83,.41));
+ float ribbon=falloff(flare*vec2(3.8,.13));
+ float gloss=(.17+moist)*grain;
+ base+=vec3(1.,.61,.286)*gloss*(spec*.96+ribbon*.4);
+ base+=vec3(.25,.33,.52)*gloss*smoothstep(1.,15.,p.y-eye.y)*(.63+.36*sin(p.x*3.+scatter));
+ if(walk){
+  base*=.74+.26*smoothstep(0.,.72,abs(p.x)-3.8);
+  base*=1.-.49*smoothstep(6.7,8.,abs(p.x));
+ }else{
+  base*=1.-.43*smoothstep(3.28,3.8,abs(p.x));
+  vec2 rel=p-rider;
+  float cone=smoothstep(.5,2.8,rel.y)*(1.-smoothstep(3.,10.,rel.y));
+  cone*=1.-smoothstep(.2,1.8,abs(rel.x)/max(.4,.26*rel.y));
+  base+=vec3(.61,.77,.96)*cone*(.18+.22*moist)*grain;
+  base+=vec3(1.,.045,.012)*falloff(vec2(rel.x*5.,(rel.y+.95)*2.6))*(.36+.65*braking)*grain;
+ }
+ return base;
+}
+
+vec3 canal(vec2 p){
+ vec2 grad=texture(granite,p*vec2(.16,.88)+vec2(.023,-.067)*TIME).rg;
+ float ripple=(grad.r-.30)*1.51+.105*sin(p.y*16.+TIME*2.+3.6*sin(p.x*.9+TIME));
+ float far_bank=clamp((-p.x-6.)/15.,0.,1.);
+ float coord=p.y-.73*p.x+ripple*1.5;
+ vec3 sky=texture(skyline,vec2(.49+.17*sin(coord*.064),.48+ripple*.22)).rgb;
+ vec3 wall=texture(facades,vec2(fract(coord*.034),clamp(.47-far_bank*.27+ripple*.19,.01,.49))).rgb;
+ vec3 c=mix(sky*vec3(.47,.53,.74),wall*vec3(.92,.76,.76),smoothstep(.0,.79,far_bank));
+ float streak=abs(period(coord+ripple*2.7));
+ c+=vec3(1.,.57,.22)*(.22+smoothstep(.25,.49,grad.r))*(1.-smoothstep(.06,1.45,streak));
+ return c*(.87+.37*ripple);
+}
+
 void fragment(){
  vec3 c=COLOR.rgb;
- if(tile==1||tile==9){
+ if(tile==1){
   vec4 a=texture(atlas,UV);
   if(a.a<.45)discard;
   c*=a.rgb;
-  if(tile==9)c*=vec3(.69,.7,.85)+vec3(.46,.29,.12)*smoothstep(.3,.96,a.r);
  }else if(tile==2||tile==3){
-  vec2 u=UV2;
-  vec3 b=textureGrad(atlas,(fract(u/6.)*506.+3.+vec2(0,1536))/2048.,dFdx(u)/24.,dFdy(u)/24.).rgb;
-  float z=mod(u.y+7.,14.)-7.;
-  float x=u.x;
-  vec2 d=vec2(abs(x)-3.65,z*.58);
-  float g=5./(4.+dot(d,d));
-  float s=pow(abs(sin(x*1.8+1.3+b.g*3.)),5.)*.26;
-  c=(.77*b+vec3(-.054,-.02,.054))*c;
-  c+=vec3(.81,.37,.11)*g*(.34+s+2.3*max(0.,b.r-.38));
-  c+=vec3(.31,.14,.08)*max(x/6.,0.)*(.25+1.6*s);
-  if(tile==2)c+=vec3(.5,.2,.11)*smoothstep(3.1,3.8,abs(x));
+  c*=stone(UV2,tile==3);
  }else if(tile==4){
-  float x=UV2.x;
-  float u=UV2.y+.18*x;
-  float a=sin(11.*x+sin(u*2.7+TIME)+sin(6.*x+TIME*2.))+sin(x*5.+UV2.y*2.+TIME);
-  float y=abs(sin(.43*u+a*.15)+.25*sin(2.4*u));
-  c=mix(vec3(.045,.093,.19),vec3(.28,.29,.53),.45+.22*a);
-  c+=vec3(1.,.51,.18)*(1.-smoothstep(.03,.5,y))*(.53+.33*a);
+  c=canal(UV2);
+ }else if(tile==9){
+  vec3 b=texture(facades,UV).rgb;
+  float lit=smoothstep(.39,.92,b.r);
+  float night=smoothstep(.32,.5,fract(UV.y*2.)*.5);
+  c*=b*(vec3(.76,.83,1.04)+vec3(.58,.41,.13)*lit);
+  c+=vec3(.192,.074,.021)*night*(.45+lit);
+ }else if(tile==10||tile==11){
+  vec4 b=tile==10?texture(foliage,UV):texture(street,UV);
+  if(b.a<.41)discard;
+  float warmth=falloff(vec2(.26*period(UV2.y),0.));
+  c=b.rgb*(tile==10?vec3(.59,.66,.72):vec3(1.22,1.13,1.12));
+  c+=vec3(.35,.156,.036)*warmth*(.14+b.r);
+ }else if(tile==12){
+  vec3 b=texture(trolley,UV).rgb;
+  if(max(max(b.r,b.g),b.b)<.134)discard;
+  c=b*vec3(1.21,1.13,1.12);
  }
- c=mix(c,vec3(.53,.36,.48),smoothstep(6.,108.,-VERTEX.z)*.87);
+ float depth=max(0.,-VERTEX.z);
+ c=mix(c,vec3(.33,.378,.535),.26*smoothstep(3.,42.,depth)+.69*smoothstep(30.,117.,depth));
  ALBEDO=OUTPUT_IS_SRGB?c:pow(max(c,vec3(.0)),vec3(2.2));
 }

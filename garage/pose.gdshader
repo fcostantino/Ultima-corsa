@@ -30,6 +30,10 @@ void vertex(){
 	}
 }
 void fragment(){
-	ALBEDO=texture(skin,UV).rgb;
-	ROUGHNESS=.88;
+	vec3 suit=texture(skin,UV).rgb;
+	float grey=dot(suit,vec3(.27,.65,.08));
+	ALBEDO=mix(suit,vec3(grey),.135)*.93;
+	ROUGHNESS=.79;
+	RIM=.32;
+	RIM_TINT=.18;
 }

@@ -20,7 +20,7 @@ let route=allRoutes[0],idx=0
 function city(){
  let A=[],G=[],out=A,seed=250
  const R=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),end=route.len+145
- const white=[1,1,1],dark=[.088,.083,.15],light=[1,.79,.38],red=[.97,.23,.09],stone=[.56,.42,.42]
+ const white=[1,1,1],dark=[.065,.077,.124],light=[1,.79,.38],red=[.97,.23,.09],stone=[.39,.33,.32]
  let P=(x,y,s)=>{let [a,b]=route.frame(s,x);return[a,y,b,x,s,0]}
  function Q(a,b,c,d,col=white,k=0,r=[0,0,2048,2048]){
   const [x,y,w,h]=r
@@ -34,20 +34,33 @@ function city(){
   face(x,y,w,h,s,c);wall(x-Math.sign(x)*w/2,y,h,s,s+d,c.map(k=>k*.72));floor(x-w/2,x+w/2,s,s+d,y+h,c.map(v=>v*1.27))
  }
  let wet=idx!==2
+ function tree(x,s,n,h){
+  face(x,.11,h*.51,h,s,white,10,[n*2048/3+3,4,675,2040])
+  out=G;floor(x-1.6,x+1.6,s-.95,s+.9,.133,dark,6);out=A
+ }
+ function cafe(x,s,n){
+  const u=[.006,.237,.518,.748,.998],w=1.86*(u[n+1]-u[n])*3.08
+  const h=n===1?1.64:1.9
+  face(x,.085,w,h,s,white,11,[u[n]*2048,489,2048*(u[n+1]-u[n]),1045])
+  out=G;floor(x-w*.65,x+w*.65,s-.48,s+.48,.131,dark,6);out=A
+ }
+ function halo(x,y,s,w,k=5){
+  out=G;face(x,y-w/2,w,w,s,white,k);out=A
+ }
  for(let s=-48;s<end;s+=4){
   let t=s+4
   floor(-3.8,3.8,s,t,0,white,2)
   floor(3.8,9,s,t,.11,[1.34,1.26,1.1],3)
   floor(wet?-5.65:-9,-3.8,s,t,.11,[1.15,1.14,1.23],3)
   for(let i of [-1,1]){
-    wall(i*3.8,-.04,.15,s,t,stone);floor(i*3.8,i*4,s,t,.116,[.95,.74,.54])
+    wall(i*3.8,-.04,.15,s,t,stone);floor(i*3.8,i*4,s,t,.116,[.47,.40,.37])
     if(idx===2){
      for(let v of [.99,2.38]){
       floor(v*i-.06,v*i+.06,s,t,.01,dark);floor(v*i,v*i+.045,s,t,.016,[.88,.62,.44])
      }
     }
   }
-  if(idx===1&&s<204){floor(-26,-5.65,s,t,.11,[.42,.45,.51],3);if(s%8===0)face(-8,.1,7,9,s,white,1,[514,1538,360,496])}
+  if(idx===1&&s<204){floor(-26,-5.65,s,t,.11,[.42,.45,.51],3);if(s%8===0)tree(-9,s,1,9)}
   if(wet){
    floor(-26,-5.65,s,t,-.65,white,4)
    wall(-5.65,-1,1.11,s,t,dark);floor(-26,-21,s,t,0,stone)
@@ -65,58 +78,81 @@ function city(){
  }
  for(let side of [-1,1]){
   let x=side<0?(wet?-24:-8.1):7.6
+  let last=-1
   for(let s=-46;s<end;){
-   let n=Math.floor(R()*6),len=13+Math.floor(R()*5),t=s+len,h=13+R()*5,xx=x+side*R()*.56
-   let far=side<0&&wet,shade=far?[.74,.65,.82]:[.97,.94,.98]
-   wall(xx,-.15,h,s,t,shade,9,[672*(n%3)+(side>0?670:2),Math.floor(n/3)*768+2,side>0?-668:668,764])
-   face(xx+side*4,-.14,8,h,s,[.31,.18,.26])
-   wall(xx-side*.1,h-.2,.24,s,t,dark)
-   Q(P(xx-side*.3,h,t),P(xx-side*.3,h,s),P(xx+side*2,h+2,s),P(xx+side*2,h+2,t),[.28,.129,.19])
-   for(let b=0;b<3;b++)prism(xx+side*1.3,h+1,s+3+4*b,.62,1.8,.7,[.25,.126,.17])
-
-   if(!far){
-    if(n!==4)for(let i=0;i<17;i++){
-     let a=s+len*i/17,b=s+len*(i+1)/17
-     let tint=i%2?(n%2?[.6,.18,.146]:[.12,.28,.26]):[1,.74,.46]
-     Q(P(xx-side*1.65,2.81,a),P(xx-side*1.65,2.81,b),P(xx,3.62,b),P(xx,3.62,a),tint)
-     wall(xx-side*1.65,2.58,.23,a,b,tint)
-    }
-    if(n!==4)face(xx-side*2.03,.12,2.0,1.84,s+3,white,1,[874,1756,290,268])
-    for(let a of [s+1.5,s+6,s+10]){
-     prism(xx-side*1.92,.1,a,.09,.75,.1,dark);prism(xx-side*1.92,.81,a-.3,.78,.07,.63,[.82,.38,.2])
-    }
-    if(R()>.39)face(xx-side*2.6,.1,4,5.5,s+12,white,1,[514,1538,360,496])
+   let n=(last+1+Math.floor(R()*3))%4
+   last=n
+   let len=12+R()*5,t=s+len,h=12.8+R()*3.7,xx=x+side*R()*.68
+   let far=side<0&&wet,shade=far?[.84,.82,.91]:[1,.98,.98]
+   let flip=R()>.62?-side:side
+   wall(xx,.08,h,s,t,shade,9,[1024*(n%2)+(flip>0?1017:7),Math.floor(n/2)*1024+8,flip>0?-1010:1010,1007])
+   // Return walls and cornices give the street a stepped silhouette.
+   face(xx+side*4,.07,8,h,s,[.22,.16,.17])
+   wall(xx-side*.1,h-.1,.21,s,t,dark)
+   Q(P(xx-side*.3,h,t),P(xx-side*.3,h,s),P(xx+side*2,h+2,s),P(xx+side*2,h+2,t),[.21,.11,.14])
+   for(let b=0;b<2;b++)prism(xx+side*1.3,h+1,s+3+5*b,.62,1.8,.7,[.22,.146,.15])
+   for(let y of [.265,.495,.705]){
+    let a=s+.414*len,b=s+.587*len
+    floor(xx,xx-side*.55,a,b,h*y+.14,stone)
+    wall(xx-side*.55,h*y,.14,a,b,[.26,.19,.18])
+    wall(xx-side*.55,h*y+1,.063,a,b,dark)
+    for(let i=0;i<9;i++)face(xx-side*.55,h*y,.034,1,a+(b-a)*i/8,dark)
    }
-   for(let i=0;i<2;i++)for(let j of [1,3]){
-    let u=s+(j+.04)*len/5,v=u+len*.185,y=(.32+.215*i)*h
-    floor(xx,xx-side*.65,u,v,y,stone)
-    wall(xx-side*.65,y,.08,u,v,dark);wall(xx-side*.65,y+.83,.057,u,v,dark)
-    for(let k=0;k<8;k++)face(xx-side*.65,y,.04,.84,u+(v-u)*k/8,dark)
+   if(!far){
+    if(n===0||n===3){
+     let tint=n===3?[.095,.185,.18]:[.39,.09,.075]
+     let a=s+1.1,b=t-2.1
+     Q(P(xx-side*1.36,2.77,a),P(xx-side*1.36,2.77,b),P(xx,3.54,b),P(xx,3.54,a),tint)
+     wall(xx-side*1.36,2.61,.16,a,b,tint)
+     wall(xx-side*1.37,2.61,.024,a,b,light)
+     for(let v=a+.26;v<b;v+=.77){
+      face(xx-side*1.22,2.50,.075,.09,v,[1,.91,.72])
+      halo(xx-side*1.22,2.55,v-.07,.72,7)
+     }
+     cafe(xx-side*1.79,s+3.1,1)
+    }else if(n===1)cafe(xx-side*2.08,s+3,2)
+    if(R()>.15)cafe(xx-side*(1.85+R()*.5),s+len*.6,R()>.57?3:0)
+    if(R()>.33)tree(xx-side*2.63,t-1.2,Math.floor(R()*3),6.2+R()*3.5)
+   }else{
+    tree(-22.5,s+4,n%3,6+R()*3)
+    cafe(-21.75,s+8,0)
    }
    s=t
   }
  }
  for(let s=-28;s<end;s+=14){
   for(let x of wet?[-20.8,-4.85,4.52]:[-4.5,4.5]){
-   let a=x-Math.sign(x)*.28
+   let a=x-Math.sign(x)*.38
    prism(x,.08,s,.105,3.72,.1,dark);prism(x,.08,s,.23,.61,.21,dark)
-   prism((a+x)*.5,3.74,s,.49,.07,.12,dark)
-   prism(a,3.25,s,.26,.45,.25,[1,.91,.64]);prism(a,3.65,s-.04,.4,.12,.34,dark)
-   out=G;face(a,2.09,2.78,2.78,s-.16,white,5,[1497,1540,246,246]);out=A
+   prism((a+x)*.5,3.85,s,.68,.069,.11,dark);prism(x,3.72,s,.15,.25,.12,dark)
+   prism(a,3.22,s,.243,.445,.229,[1,.938,.72])
+   prism(a,3.66,s-.04,.40,.088,.36,dark)
+   prism(a,3.74,s,.21,.115,.22,dark)
+   prism(a,3.18,s-.04,.33,.055,.32,dark)
+   for(let u of [-.118,.118])face(a+u,3.2,.022,.49,s-.03,dark)
+   halo(a,3.44,s-.12,3.12)
+   out=G;floor(x-.47,x+.47,s-.5,s+.41,.125,dark,6);out=A
   }
-  if(s%56===14){
+  if(idx===2){
+   for(let i of [-1,1])wall(i*1.7,4.52,.025,s,s+14,dark)
+   face(0,4.54,16,.028,s,dark)
+  }else if(s%56===14){
    for(let j=0;j<16;j++){
     let x=-5+j*.78,y=6.9-.81*cos(x*.36),y2=6.9-.81*cos((x+.78)*.36)
     Q(P(x,y,s),P(x+.78,y2,s),P(x+.78,y2-.03,s),P(x,y-.03,s),dark)
-    face(x,y-.12,.095,.13,s,light)
+    face(x,y-.12,.075,.095,s,light);halo(x,y-.09,s-.04,.90,7)
    }
   }
  }
- if(wet)for(let s of (idx===0?[117,348,554]:[348,554])){
+ if(wet)for(let s of (idx===0?[41,143,348,554]:[348,554])){
    for(let j=0;j<32;j++){
     let x=-21+j*.48,y=.3+2.6*sin(j*PI/32),h=.3+2.6*sin((j+1)*PI/32)
     for(let d of [0,1.05])Q(P(x,y+d,s),P(x+.48,h+d,s),P(x+.48,h+d-.13,s),P(x,y+d-.13,s),dark)
-    face(x,y,.05,1.1,s,dark)
+    face(x,y,.053,1.1,s,dark)
+    Q(P(x,y,s),P(x+.48,h,s),P(x+.48,h,s+2.25),P(x,y,s+2.25),stone)
+    Q(P(x,y-.08,s),P(x+.48,h-.08,s),P(x+.48,h-.35,s),P(x,y-.35,s),[.27,.20,.205])
+    if(j%8===0){face(x,y,.074,2.1,s,dark);face(x,y+2,.2,.29,s,light);halo(x,y+2.13,s-.06,1.62)}
+    if(j%4===0)face(x,y+.91,.076,.07,s-.03,light)
    }
  }
  for(let i=0;i<18;i++)for(let j=0;j<3;j++)floor(-3.8+i*.422,-3.8+(i+1)*.422,route.len+j*.42,route.len+(j+1)*.42,.022,(i+j)%2?dark:white)
@@ -129,12 +165,11 @@ function city(){
  let barrier=object(()=>sprite(1.9,0,1.04,white,1,[1501,1877,326,169]))
  let shade=object(()=>Q([-1,.024,-1.65,0,0,0],[1,.024,-1.65,0,0,0],[1,.024,.98,0,0,0],[-1,.024,.98,0,0,0],[.029,.016,.06],6))
  let tram=object(()=>{
-  sprite(2.69,.035,4.23,white,1,[1160,1537,325,500])
-  for(let x of [-1.22,1.22]){
-    function side(y,h,s,t,col){Q([x,y,s,0,0,0],[x,y,t,0,0,0],[x,y+h,t,0,0,0],[x,y+h,s,0,0,0],col)}
-    side(.22,3.45,0,10,[.76,.33,.06]);side(1.3,.27,-.01,10,[.99,.72,.37])
-    for(let s=.24;s<10;s+=1.1){side(1.68,1.3,s,s+.93,dark);Q([x*1.01,2,s,0,0,0],[x*1.01,2,s+.9,0,0,0],[x*1.01,2.88,s+.9,0,0,0],[x*1.01,2.88,s,0,0,0],[.99,.62,.22])}
+  sprite(2.40,.028,3.775,white,12,[292,924,467,1084])
+  for(let x of [-1.17,1.17]){
+   Q([x,3.71,0,0,0,0],[x,3.71,11,0,0,0],[x,.048,11,0,0,0],[x,.048,0,0,0,0],white,12,[36,27,1974,841])
   }
+  Q([-1.17,3.61,0,0,0,0],[1.17,3.61,0,0,0,0],[1.17,3.61,11,0,0,0],[-1.17,3.61,11,0,0,0],dark)
  })
  return {A,G,prize,barrier,shade,tram}
 }
